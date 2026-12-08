@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Generated
+figures/
+cache/
+mockup/
+mockup_2/
+
+# Long-path / PHI data (repo root only; rns_net_reorg/tensor_tools/data is source)
+/data/
+data_ecog/
+*.sqlite3
+*.dat
+
+# Documents / exports (track markdown under docs/; ignore other exports there)
+docs/**
+!docs/**/
+!docs/**/*.md
+*.pdf
+*.pptx
+*.csv
+*.docx
+*.txt
+!requirements-mutation.txt
+!requirements.txt
+
+# External / vendored repos
+EpiNetReorgChronicRNS/
+web/
+web_old/
+wpli_pipeline/
+# Environment (secrets)
+.env
+.pi
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+plans/
+!docs/review/issues-tracker/plans/
+.cursor/
+.claude/
+results/mutation/
+reports/

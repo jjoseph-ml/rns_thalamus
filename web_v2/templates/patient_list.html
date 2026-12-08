@@ -1,0 +1,667 @@
+{% extends "base.html" %}
+
+{% block title %}Patient Directory - RNS ECoG{% endblock %}
+{% block active_patients %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+.patient-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: var(--space-sm) 0 var(--space-md) 0;
+  background: var(--bg-surface);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  width: fit-content;
+}
+.patient-list-toolbar label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.patient-list-toolbar select {
+  width: auto;
+  min-width: 8rem;
+  height: 2rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+#patientsTable th {
+  white-space: nowrap;
+}
+.patients-sortable {
+  cursor: pointer;
+  user-select: none;
+}
+.patients-sortable::after {
+  content: " \2195";
+  color: var(--text-muted);
+  font-size: 0.8em;
+}
+.patients-sortable.sort-asc::after {
+  content: " \2191";
+  color: var(--color-primary);
+}
+.patients-sortable.sort-desc::after {
+  content: " \2193";
+  color: var(--color-primary);
+}
+.patient-row-has-data {
+  background-color: var(--color-primary-light);
+}
+.bookmarked-cell {
+  position: relative;
+}
+.bookmarked-summary {
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: default;
+}
+.bookmarked-links {
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.bookmarked-links a {
+  background: var(--color-primary-light);
+  color: var(--color-primary-hover);
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  text-decoration: none;
+  font-weight: 500;
+}
+.bookmarked-links a:hover {
+  background: var(--color-primary);
+  color: #fff;
+}
+.bookmarked-hover {
+  display: none;
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  top: 2rem;
+  min-width: 32rem;
+  max-width: 44rem;
+  max-height: 18rem;
+  overflow: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-sm);
+}
+.bookmarked-cell:hover .bookmarked-hover {
+  display: block;
+}
+.bookmarked-hover table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+.bookmarked-hover th, .bookmarked-hover td {
+  border: 1px solid var(--border-color);
+  padding: 0.25rem 0.35rem;
+  text-align: left;
+  vertical-align: top;
+}
+.bookmarked-hover th {
+  background: var(--bg-primary);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.job-status-cell {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0.3rem;
+  align-items: center;
+}
+.job-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  border: 1px solid;
+  flex: 0 0 auto;
+}
+.job-status-badge svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  display: block;
+}
+.job-status-complete {
+  background-color: #dcfce7;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+.job-status-partial {
+  background-color: #ffedd5;
+  color: #9a3412;
+  border-color: #fdba74;
+}
+.job-status-missing {
+  background-color: #fef9c3;
+  color: #854d0e;
+  border-color: #fef08a;
+}
+.job-status-badge:hover {
+  filter: brightness(0.97);
+}
+.actions-cell a {
+  margin-right: 0.75rem;
+  font-weight: 500;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+.actions-cell a:hover {
+  text-decoration: underline;
+}
+.badge-hippocampal {
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
+}
+.badge-neocortical {
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+.badge-thalamic {
+  background-color: #f3e8ff;
+  color: #6b21a8;
+}
+.badge-other {
+  background-color: #f1f5f9;
+  color: #475569;
+}
+[hidden] { display: none !important; }
+#npReferenceTable {
+  font-size: 0.8rem;
+}
+#npReferenceTable th, #npReferenceTable td {
+  white-space: nowrap;
+  padding: 0.35rem 0.45rem;
+}
+#npReferenceTable th {
+  letter-spacing: 0;
+  font-size: 0.7rem;
+}
+#npReferenceTable input {
+  width: 5.5rem;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card-header" style="border: none; padding-bottom: 0;">
+    <div>
+        <h1>Patient Directory</h1>
+    </div>
+</div>
+
+<div class="patient-list-toolbar" role="radiogroup" aria-label="Directory view">
+    <label><input type="radio" name="directory-view" value="patients" checked> Patients</label>
+    <label><input type="radio" name="directory-view" value="np-reference"> NP reference</label>
+</div>
+
+<div id="patients-view">
+<form id="filter-form" method="get" class="patient-list-toolbar" style="display: flex; align-items: center; gap: 1.5rem;">
+    <!-- Localization filter dropdown (auto-submits) -->
+    <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <label for="localization-filter" style="margin-bottom: 0;">Localization:</label>
+        <select id="localization-filter" name="localization" onchange="this.form.submit();" style="min-width: 10rem;">
+            <option value="all" {% if localization_filter == 'all' or not localization_filter %}selected{% endif %}>All</option>
+            {% for loc in unique_localizations %}
+            <option value="{{ loc|lower }}" {% if localization_filter == loc|lower %}selected{% endif %}>{{ loc }}</option>
+            {% endfor %}
+            <option value="none" {% if localization_filter == 'none' %}selected{% endif %}>Unknown / Other</option>
+        </select>
+    </div>
+</form>
+
+<p id="patient-count" style="margin: 0.5rem 0; color: var(--text-muted, #64748b); font-size: 0.9rem;">
+    Showing {{ n_shown_patients }} of {{ n_total_patients }} patients
+</p>
+
+<div class="card" style="margin-top: var(--space-md);">
+    <div class="table-container">
+        <table id="patientsTable">
+            <thead>
+                <tr>
+                    <th class="patients-sortable" data-col="0">Patient ID</th>
+                    <th class="patients-sortable" data-col="1">First Name</th>
+                    <th class="patients-sortable" data-col="2">Last Name</th>
+                    <th class="patients-sortable" data-col="3">Localization</th>
+                    <th class="patients-sortable" data-col="4">Bookmarked</th>
+                    <th>Job Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in patients %}
+                <tr{% if p.has_data %} class="patient-row-has-data"{% else %} style="opacity: 0.65;"{% endif %}>
+                    <td>
+                        {% if p.has_data %}
+                        <a href="/patient/{{ p.patient_id }}/sessions/thumbnails" style="font-weight: 600;">{{ p.patient_id or '—' }}</a>
+                        {% else %}
+                        <span class="text-muted">{{ p.patient_id or '—' }}</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ p.first_name or '—' }}</td>
+                    <td>{{ p.last_name or '—' }}</td>
+                    <td>
+                        {% if p.localization %}
+                            {% set loc_lower = p.localization|lower %}
+                            <span class="badge {% if loc_lower == 'hippocampal' %}badge-hippocampal{% elif loc_lower == 'neocortical' %}badge-neocortical{% elif loc_lower == 'thalamic' %}badge-thalamic{% else %}badge-other{% endif %}">
+                                {{ p.localization }}
+                            </span>
+                        {% else %}
+                        <span class="text-muted">&mdash;</span>
+                        {% endif %}
+                    </td>
+                    <td class="bookmarked-cell">
+                        {% if p.bookmarked_event_count or p.bookmarked_sessions %}
+                            {% if p.bookmarked_event_count > 0 %}
+                            <span class="bookmarked-summary">{{ p.bookmarked_event_count }} bookmarks</span>
+                            <div class="bookmarked-hover">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Session</th>
+                                            <th>Channel</th>
+                                            <th>Time (s)</th>
+                                            <th>Z</th>
+                                            <th>LL</th>
+                                            <th>Status</th>
+                                            <th>Waveform</th>
+                                            <th>Comment</th>
+                                            <th>Link</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for b in p.bookmarked_event_rows %}
+                                        <tr>
+                                            <td>{{ b.session_id }}</td>
+                                            <td>{{ b.channel or '—' }}</td>
+                                            <td>{% if b.time_sec is not none %}{{ '%.3f'|format(b.time_sec|float) }}{% else %}—{% endif %}</td>
+                                            <td>{% if b.z_value is not none %}{{ '%.2f'|format(b.z_value|float) }}{% else %}—{% endif %}</td>
+                                            <td>{% if b.ll_value is not none %}{{ '%.2f'|format(b.ll_value|float) }}{% else %}—{% endif %}</td>
+                                            <td>{{ b.status or 'UnVerified' }}</td>
+                                            <td>{{ b.waveform or '—' }}</td>
+                                            <td>{{ b.comment or '(no comment)' }}</td>
+                                            <td>
+                                                {% if b.channel and b.time_sec is not none %}
+                                                <a href="/patient/{{ p.patient_id }}/session/{{ b.session_id }}/line-length?channel={{ b.channel }}&max_z_time={{ b.time_sec }}&source=bookmark" target="_blank" rel="noopener noreferrer">View</a>
+                                                {% else %}
+                                                <a href="/patient/{{ p.patient_id }}/session/{{ b.session_id }}/line-length" target="_blank" rel="noopener noreferrer">View</a>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <span class="bookmarked-summary">0 bookmarks</span>
+                            {% endif %}
+                            {% if p.bookmarked_sessions %}
+                            <div class="bookmarked-links">
+                                {% for session_id in p.bookmarked_sessions %}
+                                <a href="/patient/{{ p.patient_id }}/session/{{ session_id }}/line-length" target="_blank" rel="noopener noreferrer">S{{ session_id }}</a>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        {% else %}
+                        <span class="text-muted">&mdash;</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if p.job_status %}
+                        <div class="job-status-cell">
+                            {% for badge in p.job_status %}
+                            {% set badge_name = badge.label ~ ': ' ~ badge.title %}
+                            <a class="job-status-badge job-status-{{ badge.state }}" href="{{ badge.href }}" title="{{ badge_name }}" aria-label="{{ badge_name }}" target="_blank" rel="noopener noreferrer">
+                                {% if badge.id == 'pretrigger' %}
+                                <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M1.5 8h2.2l1.2-4.2 2.2 8.4 2.1-6.3 1.3 2.1H14.5"/>
+                                </svg>
+                                {% elif badge.id == 'daily_plv' %}
+                                <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                                    <circle cx="4" cy="8" r="2.1"/>
+                                    <circle cx="12" cy="8" r="2.1"/>
+                                    <path d="M6.2 7.2c1.1-1.6 2.5-1.6 3.6 0"/>
+                                </svg>
+                                {% elif badge.id == 'poisson_glm' %}
+                                <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M2.5 13.5V3.5"/>
+                                    <path d="M2.5 13.5H13.5"/>
+                                    <path d="M4.2 10.8l2.3-2.3 1.7 1.2 3.4-4.2"/>
+                                </svg>
+                                {% else %}
+                                <span>{{ badge.label }}</span>
+                                {% endif %}
+                            </a>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <span class="text-muted">&mdash;</span>
+                        {% endif %}
+                    </td>
+                    <td class="actions-cell">
+                        {% if p.has_data %}
+                        <a href="/patient/{{ p.patient_id }}/sessions/thumbnails" target="_blank" rel="noopener noreferrer" style="color: var(--color-success);">Raw ECoG</a>
+                        <a href="/iea-detection?patient_id={{ p.patient_id }}" target="_blank" rel="noopener noreferrer" style="color: var(--color-primary);">Detect IEA</a>
+                        <a href="/net-reorg-explorer?patient_id={{ p.patient_id }}" target="_blank" rel="noopener noreferrer" style="color: #6b21a8;">Net Reorg</a>
+                        {% else %}
+                        <span class="text-muted" style="margin-right: 0.75rem; font-size: 0.85rem;">Raw ECoG</span>
+                        <span class="text-muted" style="margin-right: 0.75rem; font-size: 0.85rem;">Detect IEA</span>
+                        <span class="text-muted" style="font-size: 0.85rem;">Net Reorg</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+</div>
+
+<div id="np-reference-view" hidden>
+    <div class="patient-list-toolbar" style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+        <p id="np-reference-status" style="margin: 0.5rem 0; color: var(--text-muted, #64748b); font-size: 0.9rem;"></p>
+        <label for="np-reference-rule" style="margin-bottom: 0;">Responder rule:</label>
+        <select id="np-reference-rule" style="min-width: 14rem;">
+            <option value="slope">Slope sign</option>
+            <option value="tail">Top/bottom 30% of slope</option>
+        </select>
+        <button type="button" id="np-reference-save" class="btn btn-primary">Save</button>
+        <span id="np-reference-save-note" style="color: var(--text-muted, #64748b); font-size: 0.85rem;">
+            Baseline cells can be edited. Changing a stored baseline asks for a comment, which is saved with the row. Save then recomputes percent change and responder labels for every row, using the selected rule. An Override other than Auto replaces that row's rule label at every horizon (Exclude blanks it) and is kept across saves and rule changes. Overrides do not move the 30% cut.
+        </span>
+        <span id="np-reference-save-status"></span>
+    </div>
+    <div class="card" style="margin-top: var(--space-md);">
+        <div class="table-container">
+            <table id="npReferenceTable" aria-label="NP reference"></table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  const table = document.getElementById("patientsTable");
+  if (!table) return;
+
+  const tbody = table.tBodies && table.tBodies[0];
+  if (!tbody) return;
+
+  let sortState = { col: -1, dir: 1 };
+
+  function getCellSortValue(tr, col) {
+    const cell = tr.cells[col];
+    if (!cell) return "";
+    return (cell.textContent || "").trim().toLowerCase();
+  }
+
+  function updateHeaderIndicators(activeCol, dir) {
+    const headers = table.querySelectorAll("th.patients-sortable");
+    headers.forEach(function(th) {
+      th.classList.remove("sort-asc");
+      th.classList.remove("sort-desc");
+      const col = Number(th.getAttribute("data-col"));
+      if (col === activeCol) {
+        th.classList.add(dir > 0 ? "sort-asc" : "sort-desc");
+      }
+    });
+  }
+
+  function sortBy(col) {
+    if (sortState.col === col) {
+      sortState.dir = -sortState.dir;
+    } else {
+      sortState.col = col;
+      sortState.dir = 1;
+    }
+
+    const rows = Array.from(tbody.rows);
+    rows.sort(function(a, b) {
+      const av = getCellSortValue(a, col);
+      const bv = getCellSortValue(b, col);
+      if (av === bv) return 0;
+      return av < bv ? -1 * sortState.dir : 1 * sortState.dir;
+    });
+
+    rows.forEach(function(row) { tbody.appendChild(row); });
+    updateHeaderIndicators(sortState.col, sortState.dir);
+  }
+
+  const headers = table.querySelectorAll("th.patients-sortable");
+  headers.forEach(function(th) {
+    th.addEventListener("click", function() {
+      sortBy(Number(th.getAttribute("data-col")));
+    });
+  });
+})();
+
+(function() {
+  const patientsView = document.getElementById("patients-view");
+  const refView = document.getElementById("np-reference-view");
+  const status = document.getElementById("np-reference-status");
+  const table = document.getElementById("npReferenceTable");
+  const saveButton = document.getElementById("np-reference-save");
+  const saveStatus = document.getElementById("np-reference-save-status");
+  const ruleSelect = document.getElementById("np-reference-rule");
+  if (!patientsView || !refView || !status || !table || !saveButton || !saveStatus || !ruleSelect) return;
+
+  const PCT_KEYS = ["pct_change_6mo", "pct_change_12mo", "pct_change_18mo"];
+  const FIT_KEYS = ["fit_6mo", "fit_12mo", "fit_18mo"];
+  const RESPONDER_KEYS = ["responder_6mo", "responder_12mo", "responder_18mo"];
+  const OVERRIDE_OPTIONS = [
+    ["", "Auto"],
+    ["Responders", "Responders"],
+    ["Non Responders", "Non Responders"],
+    ["Exclude", "Exclude"],
+  ];
+
+  function show(view) {
+    const patients = view === "patients";
+    patientsView.hidden = !patients;
+    refView.hidden = patients;
+    if (!patients) loadReference();
+  }
+
+  document.querySelectorAll('input[name="directory-view"]').forEach(function(input) {
+    input.addEventListener("change", function() {
+      if (input.checked) show(input.value);
+    });
+  });
+
+  function formatRefValue(value) {
+    if (value === null || value === undefined) return "";
+    if (typeof value === "number" && Number.isFinite(value)) return value.toFixed(2);
+    return String(value);
+  }
+
+  function pctFromFit(fit, baseline) {
+    if (fit === null || fit === undefined || !(baseline > 0) || !Number.isFinite(Number(fit))) return null;
+    return ((Number(fit) - baseline) / baseline) * 100;
+  }
+
+  function previewRowPercents(tr, row, raw) {
+    const trimmed = String(raw).trim();
+    const baseline = Number(trimmed);
+    const valid = trimmed !== "" && Number.isFinite(baseline) && baseline > 0;
+    PCT_KEYS.forEach(function(key, index) {
+      const cell = tr.querySelector('td[data-key="' + key + '"]');
+      if (!cell) return;
+      cell.textContent = valid
+        ? formatRefValue(pctFromFit(row[FIT_KEYS[index]], baseline))
+        : formatRefValue(row[key]);
+    });
+  }
+
+  function collectedBaselines() {
+    const baselines = [];
+    const invalid = [];
+    table.querySelectorAll("input[data-patient-id]").forEach(function(input) {
+      const patientId = input.dataset.patientId;
+      const raw = input.value.trim();
+      const original = input.dataset.original;
+      if (raw === "" && original === "") return;
+      if (raw !== "" && original !== "" && Number(raw) === Number(original)) return;
+      const baseline = Number(raw);
+      if (raw === "" || !Number.isFinite(baseline) || !(baseline > 0)) {
+        invalid.push(patientId);
+        return;
+      }
+      const entry = { patient_id: patientId, baseline: baseline };
+      if (original !== "") {
+        const comment = window.prompt("Reason for changing the stored baseline for patient " + patientId + " (required):");
+        if (!comment || !comment.trim()) {
+          invalid.push(patientId);
+          return;
+        }
+        entry.comment = comment.trim();
+      }
+      baselines.push(entry);
+    });
+    return { baselines: baselines, invalid: invalid };
+  }
+
+  function collectedOverrides() {
+    const overrides = [];
+    table.querySelectorAll("select[data-override-for]").forEach(function(select) {
+      if (select.value === select.dataset.original) return;
+      overrides.push({ patient_id: select.dataset.overrideFor, override: select.value || null });
+    });
+    return overrides;
+  }
+
+  function loadReference() {
+    status.textContent = "Loading NP reference...";
+    saveStatus.textContent = "";
+    fetch("/api/np-reference", { cache: "no-store" })
+      .then(async function(response) {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "NP reference unavailable");
+        return data;
+      })
+      .then(function(data) {
+        table.replaceChildren();
+        const thead = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+        data.columns.forEach(function(col) {
+          const th = document.createElement("th");
+          th.textContent = col.header;
+          headerRow.appendChild(th);
+        });
+        thead.appendChild(headerRow);
+        const tbody = document.createElement("tbody");
+        data.rows.forEach(function(row) {
+          const tr = document.createElement("tr");
+          data.columns.forEach(function(col) {
+            const td = document.createElement("td");
+            td.dataset.key = col.key;
+            if (col.key === "baseline") {
+              const input = document.createElement("input");
+              input.type = "number";
+              input.step = "any";
+              input.dataset.patientId = row.patient_id;
+              input.dataset.original = row.baseline === null || row.baseline === undefined ? "" : String(row.baseline);
+              input.value = input.dataset.original;
+              input.setAttribute("aria-label", "Baseline for " + row.patient_id);
+              input.addEventListener("input", function() {
+                previewRowPercents(tr, row, input.value);
+              });
+              td.appendChild(input);
+            } else if (col.key === "responder_override") {
+              const select = document.createElement("select");
+              select.dataset.overrideFor = row.patient_id;
+              select.dataset.original = row.responder_override || "";
+              OVERRIDE_OPTIONS.forEach(function(pair) {
+                const option = document.createElement("option");
+                option.value = pair[0];
+                option.textContent = pair[1];
+                select.appendChild(option);
+              });
+              select.value = select.dataset.original;
+              select.style.minWidth = "9.5rem";
+              select.setAttribute("aria-label", "Responder override for " + row.patient_id);
+              td.appendChild(select);
+            } else {
+              td.textContent = formatRefValue(row[col.key]);
+              if (row.responder_override && RESPONDER_KEYS.includes(col.key)) {
+                const marker = document.createElement("span");
+                marker.className = "np-reference-manual";
+                marker.textContent = " (manual)";
+                marker.title = "Set by Override: " + row.responder_override;
+                marker.style.color = "var(--text-muted, #64748b)";
+                marker.style.fontSize = "0.8em";
+                td.appendChild(marker);
+              }
+            }
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        table.append(thead, tbody);
+        status.textContent = data.rows.length + " patients";
+        ruleSelect.value = data.rule;
+      })
+      .catch(function(error) {
+        table.replaceChildren();
+        status.textContent = error.message || "NP reference unavailable.";
+      });
+  }
+
+  saveButton.addEventListener("click", function() {
+    if (!window.confirm(
+      "Save writes changed baselines and overrides, recomputes percent change for every row, and rebuilds responder labels for the whole table using: " + ruleSelect.selectedOptions[0].textContent + ", then applies overrides."
+    )) return;
+    const collected = collectedBaselines();
+    const overrides = collectedOverrides();
+    if (collected.invalid.length) {
+      saveStatus.textContent = "Each baseline must be a number greater than 0. Changing a stored baseline needs a comment.";
+      return;
+    }
+    saveButton.disabled = true;
+    saveStatus.textContent = "Saving...";
+    fetch("/api/np-reference/baselines", {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ baselines: collected.baselines, rule: ruleSelect.value, overrides: overrides }),
+    })
+      .then(async function(response) {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.detail || "Save failed");
+        saveStatus.textContent = "Saved " + body.updated + " rows.";
+        loadReference();
+      })
+      .catch(function(error) {
+        saveStatus.textContent = error.message || "Save failed.";
+      })
+      .finally(function() {
+        saveButton.disabled = false;
+      });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,762 @@
+{% extends "base.html" %}
+{% block title %}Poisson GLM - RNS ECoG{% endblock %}
+{% block active_net_reorg %}active{% endblock %}
+{% block content_class %}container-wide{% endblock %}
+
+{% block extra_css %}
+<style>
+    .dashboard-container {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-lg);
+        margin-top: var(--space-md);
+    }
+
+    .filter-bar {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        padding: 0.75rem 1rem;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: start;
+        gap: 0.75rem 1.25rem;
+    }
+
+    .filter-patient label {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .filter-patient select {
+        min-width: 12rem;
+        margin: 0;
+    }
+
+    .filter-windows {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .filter-windows:has(#window-pills:empty) {
+        visibility: hidden;
+    }
+
+    .filter-windows-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        line-height: 1.3;
+    }
+
+    .filter-status {
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.4;
+    }
+
+    .filter-guide {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        padding-top: calc(0.8rem + 6px);
+    }
+
+    #guide-open {
+        width: auto;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    #guide-open:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+    }
+
+    #vizContainer {
+        flex-direction: column;
+        gap: var(--space-lg);
+        min-width: 0;
+        width: 100%;
+    }
+
+    .daily-intro {
+        margin: 0 0 var(--space-lg) 0;
+        padding: var(--space-md) var(--space-lg);
+        background: var(--bg-surface);
+        border: 1px solid var(--border-color);
+        border-left: 4px solid #0d9488;
+        border-radius: var(--radius-md);
+        font-size: 0.95rem;
+        line-height: 1.55;
+    }
+
+    .daily-intro p {
+        margin: 0 0 var(--space-sm) 0;
+    }
+
+    .daily-intro p:last-child {
+        margin-bottom: 0;
+    }
+
+    .viz-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        padding: var(--space-md);
+        box-shadow: var(--shadow-sm);
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+        min-width: 0;
+    }
+
+    #vizContainer [id^="plot-"] {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .viz-card h3 {
+        margin: 0;
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+
+    .card-header-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-sm);
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: var(--space-xs);
+    }
+
+    .no-data-msg {
+        padding: var(--space-lg);
+        text-align: center;
+        color: var(--text-muted);
+        background: var(--bg-surface);
+        border: 1px dashed var(--border-color);
+        border-radius: var(--radius-md);
+    }
+
+    .back-link {
+        display: inline-block;
+        margin-bottom: var(--space-sm);
+        font-size: 0.9rem;
+    }
+
+    .window-pills {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+    }
+
+    .pill-btn {
+        background: var(--bg-primary);
+        border: 1px solid var(--border-color);
+        color: var(--text-secondary);
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .pill-btn:hover {
+        border-color: var(--color-primary);
+        color: var(--color-primary);
+    }
+
+    .pill-btn.active {
+        background: var(--color-primary);
+        color: #fff;
+        border-color: var(--color-primary);
+        font-weight: 700;
+    }
+
+    .grid-3-col {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: var(--space-md);
+    }
+
+    @media (max-width: 1200px) {
+        .grid-3-col {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .kpi-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+    }
+
+    @media (max-width: 900px) {
+        .kpi-row {
+            grid-template-columns: 1fr 1fr;
+        }
+    }
+
+    .kpi-box {
+        background: var(--bg-primary);
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        padding: 8px 10px;
+    }
+
+    .kpi-label {
+        font-size: 11px;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .kpi-val {
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--text-primary);
+        white-space: nowrap;
+        line-height: 1.25;
+    }
+
+    .kpi-subtext {
+        font-size: 11px;
+        color: var(--text-muted);
+    }
+
+    .card-explainer {
+        font-size: 11px;
+        color: var(--text-muted);
+        background: var(--bg-primary);
+        border-left: 2px solid var(--border-color);
+        padding: 6px 10px;
+        line-height: 1.4;
+    }
+
+    .legend-chips {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--text-muted);
+    }
+
+    .legend-chip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .legend-dot,
+    .legend-line {
+        display: inline-block;
+        border-radius: 2px;
+    }
+
+    .legend-dot {
+        width: 10px;
+        height: 10px;
+    }
+
+    .legend-line {
+        width: 16px;
+        height: 3px;
+    }
+
+    .help-tooltip {
+        position: relative;
+        display: inline-flex;
+    }
+
+    .help-btn {
+        background: var(--color-primary-light);
+        border: 1px solid var(--color-primary);
+        color: var(--color-primary);
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        line-height: 1;
+        padding: 0;
+    }
+
+    .help-popover {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        width: 380px;
+        max-width: min(380px, 80vw);
+        background: #fff;
+        border: 1px solid var(--border-color);
+        box-shadow: var(--shadow-lg);
+        border-radius: 8px;
+        padding: 12px 14px;
+        z-index: 40;
+        opacity: 0;
+        visibility: hidden;
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--text-secondary);
+        text-transform: none;
+        letter-spacing: normal;
+        font-weight: 400;
+        pointer-events: none;
+    }
+
+    .help-popover.popover-right {
+        left: auto;
+        right: 0;
+    }
+
+    .help-tooltip.is-open .help-popover {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    .help-btn[aria-expanded="true"] {
+        background: var(--color-primary);
+        color: #fff;
+    }
+
+    .help-popover-title {
+        font-weight: 600;
+        color: var(--text-primary);
+        font-size: 13px;
+        margin-bottom: 8px;
+    }
+
+    .help-popover-section {
+        margin-top: 8px;
+    }
+
+    .help-popover-section b,
+    .help-popover b {
+        color: var(--color-primary);
+    }
+
+    .card-badge {
+        font-size: 11px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        background: var(--bg-primary);
+        color: var(--text-muted);
+        white-space: nowrap;
+    }
+
+    .drawer-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.45);
+        z-index: 999;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+    }
+
+    .drawer-backdrop.open {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .drawer {
+        position: fixed;
+        top: 0;
+        right: -600px;
+        width: 520px;
+        max-width: 90vw;
+        height: 100vh;
+        background: var(--bg-surface);
+        border-left: 1px solid var(--border-color);
+        z-index: 1000;
+        padding: 24px;
+        overflow-y: auto;
+        transition: right 0.3s ease;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .drawer.open {
+        right: 0;
+    }
+
+    .drawer-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .guide-section h4 {
+        font-size: 14px;
+        color: var(--color-primary);
+        margin: 0 0 6px;
+    }
+
+    .guide-section p {
+        color: var(--text-secondary);
+        font-size: 13px;
+        line-height: 1.55;
+        margin: 0 0 8px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if selected_patient_id %}
+<a class="back-link" href="/net-reorg-explorer?patient_id={{ selected_patient_id }}">&larr; Back to Net Reorg Explorer</a>
+{% else %}
+<a class="back-link" href="/net-reorg-explorer">&larr; Back to Net Reorg Explorer</a>
+{% endif %}
+
+<h1>
+    Poisson GLM
+    {% if selected_patient_id %}
+        {% if patient_name %}
+        - {{ patient_name }} ({{ selected_patient_id }})
+        {% else %}
+        - Patient {{ selected_patient_id }}
+        {% endif %}
+    {% endif %}
+</h1>
+
+<section class="daily-intro" aria-label="About this page">
+    <p>
+        This page shows an <strong>in-sample Poisson GLM</strong> of weighted-cumulative therapy
+        exposure versus z-scored network factors and line-length CoVR from Step 7.
+        It is an association model, not seizure-outcome prediction and not a causal claim.
+    </p>
+    <p>
+        Choose a WCE lookback window to inspect kernel decay, permutation-tested deviance R²,
+        and the synchronized daily timeline. Peak window is selected from the largest finite true R².
+    </p>
+</section>
+
+<div class="dashboard-container">
+    <div class="filter-bar">
+        <div class="filter-patient">
+            <label for="patient-select">Patient
+                <select id="patient-select">
+                    <option value="">-- Select Patient --</option>
+                    {% for pid in patients %}
+                    <option value="{{ pid }}" {% if pid == selected_patient_id %}selected{% endif %}>{{ pid }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+        </div>
+        <div class="filter-windows">
+            <div class="filter-windows-label">WCE window</div>
+            <div class="window-pills" id="window-pills"></div>
+            <div class="filter-status">
+                <span id="header-window-span"></span>
+                <span> &bull; </span>
+                <span id="header-nobs-span"></span>
+                <span> &bull; </span>
+                <span id="header-followup-span"></span>
+            </div>
+        </div>
+        <div class="filter-guide">
+            <button type="button" id="guide-open" class="btn" {% if not selected_patient_id %}disabled{% endif %}>How it works</button>
+        </div>
+    </div>
+
+    <div id="noPatientMessage" class="no-data-msg"{% if selected_patient_id %} style="display: none;"{% endif %}>
+        Select a patient to load Poisson GLM results.
+    </div>
+    <div id="unavailableMessage" class="no-data-msg" style="display: none;"></div>
+
+    <div id="vizContainer" style="display: none;">
+            <div class="grid-3-col">
+                <div class="viz-card">
+                    <div class="card-header-row">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <h3>WCE Kernel Decay</h3>
+                            <div class="help-tooltip">
+                                <button class="help-btn" type="button" aria-label="Explain WCE kernel plot" aria-expanded="false">?</button>
+                                <div class="help-popover">
+                                    <div class="help-popover-title">WCE kernel decay</div>
+                                    <div><b>Purpose:</b> Show which past days of stimulation still count in “today’s dose.”</div>
+                                    <div class="help-popover-section"><b>How to read:</b> The number on the pill (for example 180) is the fade speed, not “only use the last 180 days.” The teal curve is how much each day-ago still counts. Window 0 is today only. The amber line is where half of the total weight has already been used.</div>
+                                    <div class="help-popover-section"><b>Caveat:</b> This weighting is a modeling choice, not a measured brain decay. Changing the window changes what “dose” means; it does not change the brain-activity traces.</div>
+                                </div>
+                            </div>
+                        </div>
+                        <span class="card-badge" id="kernel-badge"></span>
+                    </div>
+                    <div id="plot-kernel" style="height: 160px;"></div>
+                    <div class="card-explainer" id="kernel-desc"></div>
+                </div>
+
+                <div class="viz-card">
+                    <div class="card-header-row">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <h3>Model Performance</h3>
+                            <div class="help-tooltip">
+                                <button class="help-btn" type="button" aria-label="Explain model performance" aria-expanded="false">?</button>
+                                <div class="help-popover">
+                                    <div class="help-popover-title">Model performance</div>
+                                    <div><b>Purpose:</b> Say how tightly today’s network state moves with that stim total, and whether that could be chance.</div>
+                                    <div class="help-popover-section"><b>R²:</b> How much of the stim-total pattern the network features capture. 0 means they don’t help. Higher means they track it better. This is this patient’s own history, not a seizure forecast.</div>
+                                    <div class="help-popover-section"><b>p:</b> How often mixing up the days still looks at least as good. A small p means the real pairing is unusual. With 100 shuffles the smallest p is about 0.0099.</div>
+                                    <div class="help-popover-section"><b>Obs vs fit:</b> How closely the model’s stim-total guesses match the real days. AIC is a related fit score (lower is tighter in-sample).</div>
+                                    <div class="help-popover-section"><b>Caveat:</b> Moving together is not proof that stims caused the brain activity, or the reverse, and it does not mean the patient got better.</div>
+                                </div>
+                            </div>
+                        </div>
+                        <span class="card-badge" id="kpi-window-badge"></span>
+                    </div>
+                    <div class="kpi-row">
+                        <div class="kpi-box">
+                            <div class="kpi-label">Deviance R²</div>
+                            <div class="kpi-val" id="kpi-r2">—</div>
+                            <div class="kpi-subtext" id="kpi-r2-sub"></div>
+                        </div>
+                        <div class="kpi-box">
+                            <div class="kpi-label">Permutation p</div>
+                            <div class="kpi-val" id="kpi-pval">—</div>
+                            <div class="kpi-subtext" id="kpi-pval-sub"></div>
+                        </div>
+                        <div class="kpi-box">
+                            <div class="kpi-label">Deviance red.</div>
+                            <div class="kpi-val" id="kpi-dev-red">—</div>
+                            <div class="kpi-subtext" id="kpi-dev-sub">Model vs null</div>
+                        </div>
+                        <div class="kpi-box">
+                            <div class="kpi-label">Obs vs fit</div>
+                            <div class="kpi-val" id="kpi-corr">—</div>
+                            <div class="kpi-subtext" id="kpi-corr-sub"></div>
+                        </div>
+                    </div>
+                    <div style="font-size: 12px; color: var(--text-muted); display: flex; justify-content: space-between;">
+                        <span>Model dev: <b id="kpi-dev-model"></b></span>
+                        <span>Null dev: <b id="kpi-dev-null"></b></span>
+                        <span>Converged: <b id="kpi-converged"></b></span>
+                    </div>
+                    <div class="card-explainer" id="kpi-explainer"></div>
+                </div>
+
+                <div class="viz-card">
+                    <div class="card-header-row">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <h3>Permutation Null</h3>
+                            <div class="help-tooltip">
+                                <button class="help-btn" type="button" aria-label="Explain permutation null plot" aria-expanded="false">?</button>
+                                <div class="help-popover popover-right">
+                                    <div class="help-popover-title">Permutation null histogram</div>
+                                    <div><b>Purpose:</b> Check whether brain activity and stims really line up, or just both drift over months.</div>
+                                    <div class="help-popover-section"><b>How to read:</b> Gray bars are “what if we mix up the days.” The teal line is the real fit. If teal sits to the right of the gray pile, the real pairing is unusual. The amber line is a rough chance cutoff.</div>
+                                    <div class="help-popover-section"><b>Caveat:</b> Unusual pairing still does not say which caused which.</div>
+                                </div>
+                            </div>
+                        </div>
+                        <span class="card-badge" id="perm-badge"></span>
+                    </div>
+                    <div id="plot-permutation" style="height: 165px;"></div>
+                    <div style="font-size: 11px; color: var(--text-muted); display: flex; justify-content: space-between;">
+                        <span>Null 95th: <b id="perm-null-p95"></b></span>
+                        <span>Max null R²: <b id="perm-null-max"></b></span>
+                        <span>True R²: <b id="perm-true-r2"></b></span>
+                    </div>
+                    <div class="card-explainer" id="perm-explainer"></div>
+                </div>
+            </div>
+
+            <div class="viz-card">
+                <div class="card-header-row">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <h3>Implant timeline</h3>
+                        <div class="help-tooltip">
+                            <button class="help-btn" type="button" aria-label="Explain implant timeline" aria-expanded="false">?</button>
+                            <div class="help-popover">
+                                <div class="help-popover-title">Synchronized implant timeline</div>
+                                <div><b>Purpose:</b> Put today’s network state and stims on the same calendar so you can see them together.</div>
+                                <div class="help-popover-section"><b>Top:</b> Gray bars are stims that day. The teal line is the stim total for this window — only today at window 0, and recent past days too when the window is longer. Pink marks are long episodes.</div>
+                                <div class="help-popover-section"><b>Middle:</b> Fac_0, Fac_1, and Fac_2 are how strong this patient’s three network patterns were that day.</div>
+                                <div class="help-popover-section"><b>Bottom:</b> How jumpy the ECoG signal was that day.</div>
+                                <div class="help-popover-section"><b>Gaps:</b> Missing recordings. The model only uses days that have brain activity and stims.</div>
+                            </div>
+                        </div>
+                    </div>
+                    <span class="card-badge" id="timeline-badge"></span>
+                </div>
+                <div class="legend-chips">
+                    <div class="legend-chip"><span class="legend-dot" style="background: rgba(148, 163, 184, 0.7);"></span>Daily stims</div>
+                    <div class="legend-chip"><span class="legend-line" style="background: #14b8a6;"></span><span id="legend-wce-label">WCE dose</span></div>
+                    <div class="legend-chip"><span class="legend-dot" style="background: #fb7185;"></span>Long episodes</div>
+                    <div class="legend-chip"><span class="legend-line" style="background: #38bdf8;"></span>Fac_0</div>
+                    <div class="legend-chip"><span class="legend-line" style="background: #fbbf24;"></span>Fac_1</div>
+                    <div class="legend-chip"><span class="legend-line" style="background: #c084fc;"></span>Fac_2</div>
+                    <div class="legend-chip"><span class="legend-line" style="background: #f97316;"></span>LL CoVR</div>
+                </div>
+                <div id="plot-timeline" style="width: 100%; height: 540px;"></div>
+                <div class="card-explainer" id="timeline-explainer"></div>
+            </div>
+
+            <div class="grid-3-col">
+                <div class="viz-card">
+                    <div class="card-header-row">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <h3>Deviance R² across lookbacks</h3>
+                            <div class="help-tooltip">
+                                <button class="help-btn" type="button" aria-label="Explain R-squared trajectory" aria-expanded="false">?</button>
+                                <div class="help-popover">
+                                    <div class="help-popover-title">Deviance R² across lookbacks</div>
+                                    <div><b>Purpose:</b> Ask whether the link is to today’s stims, last week, or months of past stims.</div>
+                                    <div class="help-popover-section"><b>How to read:</b> Higher teal means a tighter link at that window. Click a point to switch windows. The gray band is the chance range after mixing up the days. Inside the gray is not clearly better than chance.</div>
+                                    <div class="help-popover-section"><b>Peaks:</b> A peak at long windows means network state tracks accumulated stims. A peak at short windows means it tracks recent stims.</div>
+                                </div>
+                            </div>
+                        </div>
+                        <span class="card-badge">Click a point</span>
+                    </div>
+                    <div id="plot-trajectory-r2" style="height: 280px;"></div>
+                    <div class="card-explainer" id="traj-r2-explainer"></div>
+                </div>
+                <div class="viz-card">
+                    <div class="card-header-row">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <h3>Factor betas across lookbacks</h3>
+                            <div class="help-tooltip">
+                                <button class="help-btn" type="button" aria-label="Explain factor beta trajectories" aria-expanded="false">?</button>
+                                <div class="help-popover">
+                                    <div class="help-popover-title">Factor betas across lookbacks</div>
+                                    <div><b>Purpose:</b> See which network piece goes up or down with the stim total, and whether that changes as you look further into the past.</div>
+                                    <div class="help-popover-section"><b>How to read:</b> Above zero means that piece is higher on high-stim days. Below zero means it is higher on low-stim days. The zero line is “no leftover link” after the other pieces are accounted for.</div>
+                                    <div class="help-popover-section"><b>Caveat:</b> This is not “this factor caused more stims.” The three factors can trade off, and Fac_0 here is not Fac_0 in another patient.</div>
+                                </div>
+                            </div>
+                        </div>
+                        <span class="card-badge">Standardized effects</span>
+                    </div>
+                    <div id="plot-trajectory-betas" style="height: 280px;"></div>
+                    <div class="card-explainer">Each β is the change in log WCE dose per 1 SD of that predictor at the selected lookback.</div>
+                </div>
+                <div class="viz-card">
+                    <div class="card-header-row">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <h3>Active window: effects &amp; fit</h3>
+                            <div class="help-tooltip">
+                                <button class="help-btn" type="button" aria-label="Explain effects and fit plots" aria-expanded="false">?</button>
+                                <div class="help-popover popover-right">
+                                    <div class="help-popover-title">Active window: effects and fit</div>
+                                    <div><b>Purpose:</b> For the window you picked, show which network pieces matter and whether the model’s stim-total guesses match the real days.</div>
+                                    <div class="help-popover-section"><b>Top bars:</b> Size of each piece’s link to the stim total. Near zero means a weak leftover link.</div>
+                                    <div class="help-popover-section"><b>Bottom:</b> Each dot is a day. Dots on the diagonal means the model matched that day’s stim total.</div>
+                                    <div class="help-popover-section"><b>Caveat:</b> A tight cloud is this patient’s past, not a forecast of seizures or future stims.</div>
+                                </div>
+                            </div>
+                        </div>
+                        <span class="card-badge" id="effect-window-badge"></span>
+                    </div>
+                    <div id="plot-betas-bar" style="height: 140px;"></div>
+                    <div id="plot-obs-fit" style="height: 140px;"></div>
+                    <div class="card-explainer" id="effect-explainer"></div>
+                </div>
+            </div>
+    </div>
+</div>
+
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="drawer" id="guide-drawer" aria-label="How Poisson GLM works">
+    <div class="drawer-header">
+        <h3 style="margin: 0;">Poisson GLM methodology</h3>
+        <button type="button" class="btn" id="guide-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="guide-section">
+        <h4>1. Weighted-cumulative exposure</h4>
+        <p>
+            Daily stimulation counts are smoothed so recent days count more than distant days.
+            The window number is the fade speed (exponential decay), not a hard cutoff.
+            Window 0 is today’s stims only. Larger windows fade more slowly, so more of the
+            distant past still counts.
+        </p>
+    </div>
+    <div class="guide-section">
+        <h4>2. What Fac_0, Fac_1, and Fac_2 are</h4>
+        <p>
+            They are the three daily time weights from Step 6 non-negative tensor factorization
+            of pre-trigger PLV. Rank 3 is an analysis choice, not a claim that the brain has
+            three named networks.
+        </p>
+        <p>
+            Each factor is one repeating synchrony pattern with three parts: a frequency profile,
+            a channel-pair profile, and a day-by-day strength. The implant timeline plots that
+            strength. It is how strongly the pattern is expressed, not how loud an oscillation is.
+        </p>
+        <p>
+            Fac_0 in this patient is not Fac_0 in another patient — the numbers are column labels,
+            not shared biology. What a factor “is” (which frequencies, which pairs) has to be read
+            from that patient’s NTF frequency and connectivity plots, not from these names.
+        </p>
+    </div>
+    <div class="guide-section">
+        <h4>3. Poisson GLM</h4>
+        <p>
+            <b>What.</b> For each lookback window, a Poisson GLM predicts that day’s smoothed
+            stimulation dose from the same day’s Fac_0, Fac_1, Fac_2, and line-length CoVR.
+            Those four features are z-scored so a coefficient is “per 1 standard deviation.”
+            Only complete days enter the fit. This is an in-sample association on this
+            patient’s history, not a forecast of future dose or seizures.
+        </p>
+        <p>
+            <b>Why.</b> Stimulation burden might track today’s network state, months of
+            accumulated therapy, or neither. Repeating the same model at 12 lookbacks asks
+            which time scale, if any, the features travel with dose. Permutations then ask
+            whether that fit is more than two smooth series drifting together.
+        </p>
+        <p>
+            <b>What it produces.</b> Each window gives a coefficient for every feature
+            (direction and size of the association with log dose), deviance R² (how much
+            dose variation the features explain versus a no-feature baseline), and a
+            permutation p-value. The page opens on the lookback with the largest finite R².
+            The scatter of observed versus fitted dose, and AIC, describe how closely the
+            refit tracks day-to-day dose.
+        </p>
+    </div>
+    <div class="guide-section">
+        <h4>4. Permutations</h4>
+        <p>
+            Predictor rows are shuffled together so their relationships to each other stay intact, but
+            their alignment with dose is broken. The p-value is how often a shuffled model fits at
+            least as well as the real one. Failed shuffles are left out. With 100 valid shuffles the
+            smallest possible p is 1/101 — that is a resolution limit, not a shared patient value.
+        </p>
+    </div>
+    <div class="guide-section">
+        <h4>5. Interpretation</h4>
+        <p>
+            This is in-sample association between network state and stimulation burden. It is not
+            forecasting, not a treatment-effect estimate, and not proof of a biological mechanism.
+        </p>
+    </div>
+</aside>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', path='js/vendor/plotly.min.js') }}"></script>
+<script type="module" src="{{ url_for('static', path='js/components/net_reorg_poisson_glm.js') }}?v=7"></script>
+{% endblock %}

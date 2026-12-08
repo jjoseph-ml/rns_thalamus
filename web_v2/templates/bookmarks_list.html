@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% block title %}Bookmarks - RNS ECoG{% endblock %}
+{% block active_bookmarks %}active{% endblock %}
+
+{% block content %}
+<div class="card-header" style="border: none; padding-bottom: 0;">
+    <div>
+        <h1>Bookmarked Sessions & Events</h1>
+        <p style="margin-bottom: 0;">Manage clinical bookmarks and review verified events.</p>
+    </div>
+</div>
+
+<div class="card" style="margin-top: var(--space-md); padding-bottom: var(--space-xs);">
+    <form method="get" action="/bookmarks" class="form-group" style="max-width: 300px; display: flex; align-items: center; gap: var(--space-sm);">
+        <label for="bookmark-status-filter" class="form-label" style="margin-top: 0; white-space: nowrap;">Status Filter:</label>
+        <select id="bookmark-status-filter" name="status" onchange="this.form.submit()">
+            <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All Bookmarks</option>
+            <option value="UnVerified" {% if status_filter == 'UnVerified' %}selected{% endif %}>UnVerified</option>
+            <option value="Reviewed" {% if status_filter == 'Reviewed' %}selected{% endif %}>Reviewed</option>
+            <option value="Verified" {% if status_filter == 'Verified' %}selected{% endif %}>Verified</option>
+        </select>
+    </form>
+</div>
+
+{% if bookmarks %}
+<div class="card" style="margin-top: var(--space-md);">
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Type</th>
+                    <th>Patient</th>
+                    <th>Session ID</th>
+                    <th>Channel</th>
+                    <th>Time (s)</th>
+                    <th>Z-Score</th>
+                    <th>Line Length</th>
+                    <th>Status</th>
+                    <th>Waveform</th>
+                    <th style="max-width: 250px;">Comment</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in bookmarks %}
+                <tr>
+                    <td>
+                        <span class="badge {% if b.bookmark_type == 'event' %}badge-primary{% else %}badge-success{% endif %}">
+                            {{ b.bookmark_type or 'session' }}
+                        </span>
+                    </td>
+                    <td><strong>{{ b.patient_id }}</strong></td>
+                    <td>{{ b.session_id }}</td>
+                    <td>{{ b.channel or '&mdash;' }}</td>
+                    <td>
+                        {% if b.time_sec is defined and b.time_sec is not none %}
+                        {{ '%.3f'|format(b.time_sec|float) }}
+                        {% else %}
+                        &mdash;
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if b.z_value is defined and b.z_value is not none %}
+                        {{ '%.2f'|format(b.z_value|float) }}
+                        {% else %}
+                        &mdash;
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if b.ll_value is defined and b.ll_value is not none %}
+                        {{ '%.2f'|format(b.ll_value|float) }}
+                        {% else %}
+                        &mdash;
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if (b.bookmark_type or 'session') == 'event' %}
+                        <span class="badge {% if b.status == 'Verified' %}badge-success{% elif b.status == 'Reviewed' %}badge-primary{% else %}badge-warning{% endif %}">
+                            {{ b.status or 'UnVerified' }}
+                        </span>
+                        {% else %}
+                        &mdash;
+                        {% endif %}
+                    </td>
+                    <td>{{ b.waveform or '&mdash;' }}</td>
+                    <td style="max-width: 250px; word-break: break-word;">{{ b.comment or '(no comment)' }}</td>
+                    <td>
+                        <div style="display: flex; gap: var(--space-xs);">
+                            {% if (b.bookmark_type or 'session') == 'event' and b.channel and b.time_sec is defined and b.time_sec is not none %}
+                            <a href="/patient/{{ b.patient_id }}/session/{{ b.session_id }}/line-length?channel={{ b.channel }}&max_z_time={{ b.time_sec }}&source=bookmark" target="_blank" class="btn btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;">View</a>
+                            {% else %}
+                            <a href="/patient/{{ b.patient_id }}/session/{{ b.session_id }}/line-length" target="_blank" class="btn btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;">View</a>
+                            {% endif %}
+                            
+                            <button
+                                type="button"
+                                class="btn btn-danger btn-delete-bookmark"
+                                style="padding: 0.2rem 0.5rem; font-size: 0.75rem;"
+                                data-patient-id="{{ b.patient_id }}"
+                                data-session-id="{{ b.session_id }}"
+                                data-bookmark-type="{{ b.bookmark_type or 'session' }}"
+                                data-channel="{{ b.channel or '' }}"
+                                data-time-sec="{% if b.time_sec is defined and b.time_sec is not none %}{{ b.time_sec }}{% endif %}"
+                            >Delete</button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="alert alert-danger" style="margin-top: var(--space-md);">
+    {% if status_filter != 'all' %}
+    <p>No event bookmarks found with status <strong>"{{ status_filter }}"</strong>.</p>
+    <a href="/bookmarks" class="btn btn-secondary" style="margin-top: var(--space-sm);">Show All Bookmarks</a>
+    {% else %}
+    <p>No bookmarks found. Navigate to a patient's session signal page to add bookmarks.</p>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script type="module" src="{{ url_for('static', path='js/components/bookmarks.js') }}"></script>
+{% endblock %}

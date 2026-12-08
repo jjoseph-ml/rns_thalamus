@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}RNS ECoG Session Viewer{% endblock %}</title>
+    <!-- Modern stylesheets -->
+    <link rel="stylesheet" href="{{ url_for('static', path='css/theme.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/layout.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/components.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <nav class="navbar">
+        <a href="/" class="navbar-brand">
+            <span class="logo-icon">RNS</span>
+            <span>ECoG Session Viewer</span>
+        </a>
+        <div class="navbar-nav">
+            <a href="/" class="navbar-link {% block active_patients %}{% endblock %}">Patients</a>
+            <a href="/bookmarks" class="navbar-link {% block active_bookmarks %}{% endblock %}">Bookmarks</a>
+            <a href="/iea-detection" class="navbar-link {% block active_iea %}{% endblock %}">IEA Detection</a>
+            <a href="/net-reorg-explorer" class="navbar-link {% block active_net_reorg %}{% endblock %}">Net Reorg</a>
+            <a href="/paper_viz" class="navbar-link {% block active_paper_viz %}{% endblock %}">Paper Viz</a>
+            <a href="/eda" class="navbar-link {% block active_eda %}{% endblock %}">EDA</a>
+            <a href="/pipeline" class="navbar-link {% block active_pipeline %}{% endblock %}">Pipeline</a>
+            {% if portal_url %}<a href="{{ portal_url }}" class="navbar-link btn-secondary" style="border-radius: 9999px; border: 1px solid #10b981; color: #047857;" target="_blank" rel="noopener noreferrer">Go to Portal &rarr;</a>{% endif %}
+        </div>
+    </nav>
+    
+    <main class="container {% block content_class %}{% endblock %}">
+        {% block content %}{% endblock %}
+    </main>
+
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

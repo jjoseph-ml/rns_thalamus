@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}EDA - RNS ECoG{% endblock %}
+{% block active_eda %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+.eda-trigger-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    margin: 0 0 var(--space-sm) 0;
+    font-size: 0.9rem;
+}
+.eda-trigger-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+.eda-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.85rem;
+    margin-left: auto;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+.eda-swatch {
+    display: inline-block;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 2px;
+    vertical-align: -0.1rem;
+    margin-right: 0.25rem;
+}
+.eda-swatch-covered { background: #16a34a; }
+.eda-swatch-gap { background: #dc2626; }
+[hidden] { display: none !important; }
+.eda-tabs { display: flex; gap: 0.25rem; margin-top: var(--space-lg); border-bottom: 1px solid var(--border, #e2e8f0); }
+.eda-tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0.5rem 1rem; font: inherit; color: var(--text-secondary); cursor: pointer; }
+.eda-tab.is-active { color: var(--text-primary); border-bottom-color: var(--text-primary); font-weight: 600; }
+#gaps-triggers, #gaps-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+}
+.so-controls { display: flex; align-items: center; gap: 1rem; margin: 0 0 12px; font-size: 0.9rem; color: var(--text-secondary); flex-wrap: wrap; }
+.so-method { color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; margin: 8px 0 16px; padding-left: 1.25rem; }
+.so-summary { border-collapse: collapse; width: 100%; font-size: 0.85rem; margin-bottom: 24px; }
+.so-summary th, .so-summary td { border: 1px solid var(--border); padding: 4px 8px; text-align: right; white-space: nowrap; }
+.so-summary th { background: #f8fafc; font-weight: 600; text-align: center; }
+.so-summary td:first-child, .so-summary th:first-child { text-align: left; }
+.so-flag { color: #b45309; }
+.so-ok { color: #15803d; }
+.so-legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.35rem 1rem; margin: 0 0 8px; font-size: 0.85rem; color: var(--text-secondary); }
+.so-legend span { white-space: nowrap; }
+.so-patient { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+.so-patient-head { display: flex; gap: 1rem; align-items: baseline; font-size: 0.9rem; flex-wrap: wrap; }
+.so-avail, .so-patient-status { color: var(--text-secondary); }
+.so-patient-status { font-size: 0.85rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>EDA</h1>
+<p>Exploratory plots from catalogs and implant dates. More cards can be added here later.</p>
+
+<nav class="eda-tabs" role="tablist" aria-label="EDA views">
+    <button type="button" role="tab" class="eda-tab is-active" data-tab="gaps" aria-selected="true" aria-controls="tab-gaps">Recording gaps</button>
+    <button type="button" role="tab" class="eda-tab" data-tab="outcomes" aria-selected="false" aria-controls="tab-outcomes">Seizure outcomes</button>
+</nav>
+
+<section id="tab-gaps" role="tabpanel" class="card" style="margin-top: var(--space-lg); padding: var(--space-lg);" aria-label="Recording gaps">
+    <h2 style="margin-top: 0;">Recording gaps — thalamic cohort</h2>
+    <p style="color: var(--text-secondary); font-size: 0.95rem; line-height: 1.5;">
+        Green bars are days with at least one catalog clip of the selected trigger types.
+        Red bars are days with none, from implant (day 0) through that patient’s last selected-type clip.
+        Blank after the last bar is end of follow-up, not a gap.
+        X is days since <code>Date_First_Implant</code>, not calendar dates.
+    </p>
+    <div class="eda-trigger-row">
+        <span style="font-weight: 600; color: var(--text-primary);">Trigger</span>
+        <div id="gaps-triggers"></div>
+        <div id="gaps-filters">
+            <label><input type="checkbox" class="gaps-filter" value="6"> clip near 6 mo</label>
+            <label><input type="checkbox" class="gaps-filter" value="12"> clip near 12 mo</label>
+            <label><input type="checkbox" class="gaps-filter" value="18"> clip near 18 mo</label>
+            <label><input type="checkbox" class="gaps-filter" value="first90"> clip in first 90 d</label>
+        </div>
+        <div class="eda-legend">
+            <label for="gaps-hide-phi">
+                <input type="checkbox" id="gaps-hide-phi"> Hide PHI
+            </label>
+            <span><span class="eda-swatch eda-swatch-covered"></span>recorded</span>
+            <span><span class="eda-swatch eda-swatch-gap"></span>gap</span>
+        </div>
+    </div>
+    <p id="gaps-summary" class="summary-row"></p>
+    <div id="gaps-plot" style="height: 520px;"></div>
+    <p id="gaps-skipped" style="color: var(--text-muted); font-size: 0.9rem;"></p>
+</section>
+
+<section id="tab-outcomes" role="tabpanel" class="card" style="margin-top: var(--space-lg); padding: var(--space-lg);" aria-label="Seizure outcomes" hidden>
+    <div id="seizure-outcomes"></div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', path='js/vendor/plotly.min.js') }}"></script>
+<script src="{{ url_for('static', path='js/components/recording_coverage.js') }}?v=8"></script>
+<script src="{{ url_for('static', path='js/components/seizure_outcomes.js') }}?v=14"></script>
+<script>
+(function () {
+  const tabs = document.querySelectorAll('.eda-tab');
+  tabs.forEach((tab) => tab.addEventListener('click', () => {
+    tabs.forEach((t) => {
+      const on = t === tab;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', String(on));
+    });
+    document.getElementById('tab-gaps').hidden = tab.dataset.tab !== 'gaps';
+    document.getElementById('tab-outcomes').hidden = tab.dataset.tab !== 'outcomes';
+    // Plotly sizes charts to zero while hidden; resize the newly shown ones.
+    document.querySelectorAll('#tab-' + tab.dataset.tab + ' .js-plotly-plot').forEach((el) => Plotly.Plots.resize(el));
+  }));
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+
+{% block title %}Line Length - Session {{ session_id }} - RNS ECoG{% endblock %}
+{% block content_class %}container-wide{% endblock %}
+
+{% block extra_css %}
+<style>
+.plot-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.plot-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.plot-toolbar-meta {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.plot-view-container {
+  width: 100%;
+  height: calc(100vh - 200px);
+  min-height: 500px;
+  background-color: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-sm);
+  overflow: hidden;
+}
+
+/* Modals */
+.overlay-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+}
+
+.overlay-modal.is-open {
+  display: flex;
+}
+
+.overlay-box {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+#bookmarkModal {
+  width: 90vw;
+  max-width: 500px;
+}
+
+#zSeriesModal {
+  width: 95vw;
+  height: 85vh;
+  max-width: 1200px;
+}
+/* Custom Plotly rangeslider colors */
+.rangeslider-handle-min,
+.rangeslider-handle-max {
+  fill: #ffffff !important;
+  stroke: #0284c7 !important;
+}
+.rangeslider-bg {
+  fill: #0284c7 !important;
+}
+.rangeslider-mask-min,
+.rangeslider-mask-max {
+  fill: #e0f2fe !important;
+  fill-opacity: 1 !important;
+}
+.rangeslider-rangeplot {
+  display: none !important;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="breadcrumbs">
+    <a href="/">Patients</a>
+    <span>/</span>
+    <a href="/patient/{{ patient_id }}/sessions/thumbnails">{{ patient_id }}</a>
+    <span>/</span>
+    <span>Session {{ session_id }}</span>
+    <span>/</span>
+    <strong>Line Length Viewer</strong>
+</div>
+
+<!-- Signal Control Toolbar -->
+<div class="plot-toolbar">
+    <div class="plot-toolbar-meta">
+        Patient {{ patient_id }} &middot; Session {{ session_id }}
+        {% if session.filename %} &middot; {{ session.filename }}{% endif %}
+    </div>
+    
+    <div class="plot-toolbar-controls">
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="llPlZThreshold" style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">Z Thresh:</label>
+            <input type="number" id="llPlZThreshold" value="10" step="0.5" style="width: 4.5rem; padding: 0.2rem 0.4rem; font-size: 0.85rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm);" />
+        </div>
+        
+        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">
+            <input type="checkbox" id="llPlShowMaxZIndicator" checked /> Z Indicators
+        </label>
+        
+        <button type="button" id="llPlShowZSeries" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Z Series</button>
+        
+        <div style="width: 1px; height: 1.5rem; background-color: var(--border-color);"></div>
+        
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="llPlGainEcog" style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">Gain ECoG:</label>
+            <select id="llPlGainEcog" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem;">
+                <option value="0.1">0.1X</option>
+                <option value="0.25" selected>0.25X</option>
+                <option value="0.5">0.5X</option>
+                <option value="1">1X</option>
+                <option value="2">2X</option>
+                <option value="4">4X</option>
+                <option value="8">8X</option>
+            </select>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="llPlYAxisLL" style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">Gain LL:</label>
+            <select id="llPlYAxisLL" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem;">
+                <option value="1" selected>1X</option>
+                <option value="2">2X</option>
+                <option value="4">4X</option>
+                <option value="8">8X</option>
+            </select>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="llPlWindow" style="font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">LL Window:</label>
+            <select id="llPlWindow" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem;">
+                <option value="0.01">10 ms</option>
+                <option value="0.02">20 ms</option>
+                <option value="0.04" selected>40 ms</option>
+                <option value="0.05">50 ms</option>
+                <option value="0.1">100 ms</option>
+                <option value="0.25">0.25 s</option>
+                <option value="0.5">0.5 s</option>
+                <option value="1">1 s</option>
+            </select>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <button type="button" id="llPlStimsDetect" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Detect Stims</button>
+            <button type="button" id="llPlStimsSave" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;" disabled>Save Stims</button>
+        </div>
+
+        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">
+            <input type="checkbox" id="llPlMaskStim" /> Mask Stim
+        </label>
+        
+        <button type="button" id="llPlBookmarkTrigger" class="btn btn-primary" style="padding: 0.25rem 0.8rem; font-size: 0.8rem;"
+                data-initial-bookmarked="{{ 'true' if bookmark else 'false' }}"
+                data-initial-comment="{{ (bookmark.comment if bookmark else '') | e }}">
+            {% if bookmark %}Bookmarked{% else %}Bookmark{% endif %}
+        </button>
+    </div>
+</div>
+
+<!-- Dynamic Stim Summary Alert -->
+<div id="llPlStimsSummary" class="alert alert-success" style="display: none;"></div>
+
+<!-- Main Plot Wrapper -->
+<div class="plot-view-container">
+    <div id="line-length-plotly-container" style="width: 100%; height: 100%;"
+         data-patient-id="{{ patient_id }}"
+         data-session-id="{{ session_id }}"
+         data-highlight-channel="{{ highlight_channel }}"
+         data-highlight-time="{% if highlight_time is not none %}{{ highlight_time }}{% endif %}"
+         data-highlight-source="{{ highlight_source }}">
+    </div>
+</div>
+
+<!-- Event Bookmark Editor Modal -->
+<div id="bookmarkOverlay" class="overlay-modal" aria-hidden="true">
+    <div id="bookmarkModal" class="overlay-box">
+        <h2 id="bookmarkModalTitle" style="margin-bottom: var(--space-xs);">Bookmark Session</h2>
+        <p id="bookmarkEventDetails" style="font-size: 0.85rem; color: var(--text-secondary); display: none;"></p>
+        
+        <div id="bookmarkFormState" style="display: flex; flex-direction: column; gap: var(--space-sm);">
+            <div id="bookmarkEventFields" style="display: none;">
+                <div class="form-group">
+                    <label for="bookmarkStatusSelect" class="form-label">Review Status:</label>
+                    <select id="bookmarkStatusSelect">
+                        <option value="UnVerified">UnVerified</option>
+                        <option value="Reviewed">Reviewed</option>
+                        <option value="Verified">Verified</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Waveform Tag:</label>
+                    <div style="display: flex; gap: var(--space-md); margin-top: var(--space-xs);">
+                        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 0.9rem;">
+                            <input type="radio" name="bookmarkWaveform" value="Epileptiform" /> Epileptiform
+                        </label>
+                        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 0.9rem;">
+                            <input type="radio" name="bookmarkWaveform" value="Artifacts" /> Artifacts
+                        </label>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label for="bookmarkCommentInput" class="form-label">Comments (optional):</label>
+                <textarea id="bookmarkCommentInput" rows="3" class="form-control" placeholder="Add annotation comments..."></textarea>
+            </div>
+            
+            <div style="display: flex; justify-content: flex-end; gap: var(--space-sm); margin-top: var(--space-sm);">
+                <button type="button" id="bookmarkCancelBtn" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="bookmarkRemoveInlineBtn" class="btn btn-danger" style="display: none;">Delete</button>
+                <button type="button" id="bookmarkSaveBtn" class="btn btn-primary">Save Bookmark</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Z-Series Overlay Modal -->
+<div id="zSeriesOverlay" class="overlay-modal" aria-hidden="true">
+    <div id="zSeriesModal" class="overlay-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: var(--space-sm);">
+            <h2 id="zSeriesModalTitle" style="margin-bottom: 0;">Z-Series Plot</h2>
+            <button type="button" id="zSeriesCloseBtn" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Close</button>
+        </div>
+        
+        <div style="display: flex; gap: var(--space-sm);">
+            <button type="button" id="zSeriesRefresh" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Refresh</button>
+        </div>
+        
+        <div style="flex: 1; min-height: 0; position: relative;">
+            <p id="zSeriesLoading" style="text-align: center; padding-top: var(--space-xl);">Loading Z-Series waveforms...</p>
+            <div id="z-series-plotly-container" style="width: 100%; height: 100%; display: none;"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/vendor/plotly.min.js"></script>
+<script type="module" src="{{ url_for('static', path='js/components/signal_viewer.js') }}?v=6"></script>
+{% endblock %}

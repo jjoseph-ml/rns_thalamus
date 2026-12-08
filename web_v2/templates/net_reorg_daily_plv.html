@@ -1,0 +1,605 @@
+{% extends "base.html" %}
+{% block title %}Daily PLV - RNS ECoG{% endblock %}
+{% block active_net_reorg %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+    .dashboard-container {
+        display: grid;
+        grid-template-columns: 250px 1fr;
+        gap: var(--space-lg);
+        margin-top: var(--space-md);
+    }
+
+    .sidebar {
+        background: var(--bg-surface);
+        padding: var(--space-md);
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-color);
+        height: fit-content;
+    }
+
+    .main-panel {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-lg);
+    }
+
+    .daily-intro {
+        margin: 0 0 var(--space-lg) 0;
+        padding: var(--space-md) var(--space-lg);
+        background: var(--bg-surface);
+        border: 1px solid var(--border-color);
+        border-left: 4px solid #7c3aed;
+        border-radius: var(--radius-md);
+        font-size: 0.95rem;
+        line-height: 1.55;
+    }
+
+    .daily-intro p {
+        margin: 0 0 var(--space-sm) 0;
+    }
+
+    .daily-intro p:last-child {
+        margin-bottom: 0;
+    }
+
+    .viz-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-md);
+        padding: var(--space-md);
+        box-shadow: var(--shadow-sm);
+    }
+
+    .trend-plot-header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: var(--space-md);
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: var(--space-xs);
+        margin-bottom: var(--space-sm);
+    }
+
+    .trend-plot-header h3 {
+        margin: 0;
+        font-size: 1rem;
+        color: var(--text-secondary);
+    }
+
+    .trend-plot-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-lg);
+        align-items: flex-start;
+    }
+
+    .trend-plot-controls fieldset {
+        border: none;
+        padding: 0;
+        margin: 0;
+    }
+
+    .trend-plot-controls legend {
+        font-weight: 600;
+        margin-bottom: 0.35rem;
+        font-size: 0.85rem;
+    }
+
+    #daily-plotly-container .scatterlayer .trace .points path,
+    #daily-plv-modal-plot .scatterlayer .trace .points path {
+        cursor: pointer;
+    }
+
+    .summary-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-md);
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+        margin-bottom: var(--space-sm);
+    }
+
+    .epoch-note {
+        font-size: 0.85rem;
+        color: var(--text-muted);
+        margin: 0.35rem 0 0 0;
+        line-height: 1.4;
+    }
+
+    .no-data-msg {
+        padding: var(--space-lg);
+        text-align: center;
+        color: var(--text-muted);
+        background: var(--bg-surface);
+        border: 1px dashed var(--border-color);
+        border-radius: var(--radius-md);
+    }
+
+    .sidebar label {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+    }
+
+    .sidebar select,
+    .sidebar input[type="checkbox"],
+    .sidebar button {
+        margin-top: 0.25rem;
+    }
+
+    #overview-open {
+        width: 100%;
+        margin-top: var(--space-md);
+        padding: 0.4rem 0.6rem;
+        cursor: pointer;
+        font-weight: 600;
+    }
+
+    #overview-open:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+    }
+
+    .back-link {
+        display: inline-block;
+        margin-bottom: var(--space-sm);
+        font-size: 0.9rem;
+    }
+
+    .overview-modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: rgba(15, 23, 42, 0.45);
+        backdrop-filter: blur(4px);
+    }
+
+    .overview-modal-overlay.is-open {
+        display: flex;
+    }
+
+    .overview-modal-box {
+        display: flex;
+        flex-direction: column;
+        width: 100vw;
+        height: 100vh;
+        background: var(--bg-surface);
+        overflow: hidden;
+    }
+
+    .overview-modal-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-sm) var(--space-md);
+        padding: 0.55rem var(--space-md);
+        border-bottom: 1px solid var(--border-color);
+        background-color: var(--bg-primary);
+        flex-shrink: 0;
+    }
+
+    .overview-modal-toolbar h2 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .overview-zoom {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+    }
+
+    .overview-zoom input[type="range"] {
+        width: 120px;
+        margin: 0;
+    }
+
+    .overview-zoom button,
+    .overview-export button {
+        font-size: 0.85rem;
+        padding: 0.3rem 0.7rem;
+        cursor: pointer;
+    }
+
+    .overview-zoom button:disabled,
+    .overview-export button:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+    }
+
+    .overview-export {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+    }
+
+    .overview-modal-toolbar .modal-close-btn {
+        margin-left: auto;
+    }
+
+    .overview-modal-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .overview-modal-note {
+        margin: 0;
+        padding: 0.25rem var(--space-md);
+        flex-shrink: 0;
+    }
+
+    .overview-modal-empty {
+        margin: var(--space-md);
+        flex-shrink: 0;
+    }
+
+    .overview-scroll {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        background: var(--bg-primary);
+        --thumb-w: 120px;
+        --thumb-h: 70px;
+        --label-w: 110px;
+        --gap: 1px;
+        --head-size: 9px;
+        --label-size: 10px;
+    }
+
+    .overview-table {
+        border-collapse: separate;
+        border-spacing: var(--gap);
+        margin: 0;
+        table-layout: fixed;
+        width: max-content;
+    }
+
+    .overview-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--bg-surface);
+        width: var(--thumb-w);
+        min-width: var(--thumb-w);
+        max-width: var(--thumb-w);
+        padding: 0.1rem 0.15rem;
+        font-size: var(--head-size);
+        color: var(--text-secondary);
+        text-align: center;
+        white-space: normal;
+        line-height: 1.15;
+        word-break: break-word;
+    }
+
+    .overview-table tbody th {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background: var(--bg-surface);
+        width: var(--label-w);
+        min-width: var(--label-w);
+        max-width: var(--label-w);
+        padding: 0.1rem 0.25rem;
+        font-size: var(--label-size);
+        text-align: left;
+        vertical-align: middle;
+        line-height: 1.15;
+        word-break: break-word;
+    }
+
+    .overview-table thead th.overview-corner {
+        z-index: 3;
+        left: 0;
+        text-align: left;
+        width: var(--label-w);
+        min-width: var(--label-w);
+        max-width: var(--label-w);
+    }
+
+    .overview-table tbody td {
+        width: var(--thumb-w);
+        min-width: var(--thumb-w);
+        max-width: var(--thumb-w);
+        height: var(--thumb-h);
+        padding: 0;
+        line-height: 0;
+        vertical-align: top;
+    }
+
+    .thumb-card {
+        display: block;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        margin: 0;
+        border: 1px solid var(--border-color);
+        border-radius: 2px;
+        background: #fff;
+        cursor: pointer;
+        box-sizing: border-box;
+    }
+
+    .thumb-card:hover,
+    .thumb-card:focus {
+        outline: 2px solid #7c3aed;
+        outline-offset: 0;
+    }
+
+    .thumb-card svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+
+    .modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.4);
+        backdrop-filter: blur(4px);
+        z-index: 1100;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .modal-overlay.is-open {
+        display: flex;
+    }
+
+    .modal-box {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-color);
+        border-radius: var(--radius-lg);
+        width: 95vw;
+        height: 85vh;
+        max-width: 1300px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: var(--shadow-lg);
+    }
+
+    .modal-toolbar {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        padding: var(--space-sm) var(--space-lg);
+        border-bottom: 1px solid var(--border-color);
+        background-color: var(--bg-primary);
+        flex-shrink: 0;
+    }
+
+    .modal-toolbar h2 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 600;
+    }
+
+    .modal-close-btn {
+        margin-left: auto;
+        font-size: 1.4rem;
+        line-height: 1;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        color: var(--text-secondary);
+    }
+
+    .modal-content-area {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        padding: var(--space-md);
+        background-color: #ffffff;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if selected_patient_id %}
+<a class="back-link" href="/net-reorg-explorer?patient_id={{ selected_patient_id }}">&larr; Back to Net Reorg Explorer</a>
+{% else %}
+<a class="back-link" href="/net-reorg-explorer">&larr; Back to Net Reorg Explorer</a>
+{% endif %}
+
+<h1>
+    Daily PLV
+    {% if selected_patient_id %}
+        {% if patient_name %}
+        - {{ patient_name }} ({{ selected_patient_id }})
+        {% else %}
+        - Patient {{ selected_patient_id }}
+        {% endif %}
+    {% endif %}
+</h1>
+
+<section class="daily-intro" aria-label="About this page">
+    <p>
+        This page plots <strong>daily averages</strong> of Step 5 band PLV summaries for one patient.
+        Daily All bins by America/Chicago thumbnail calendar date (not UTC pickle dates).
+        Click a scatter point to open Explorer thumbnails for the clips that contributed to that day or week.
+    </p>
+    <p>
+        <strong>Pre-trigger (30 s)</strong> is the primary, paper-aligned measure.
+        <strong>Full clip</strong> is an exploratory PI-requested comparison; clip durations and
+        post-trigger content may differ, so the epochs are never combined.
+    </p>
+</section>
+
+<div class="dashboard-container">
+    <div class="sidebar">
+        <h3>Filters</h3>
+        <label for="patient-select">Patient</label>
+        <select id="patient-select" style="width: 100%;">
+            <option value="">-- Select Patient --</option>
+            {% for pid in patients %}
+            <option value="{{ pid }}" {% if pid == selected_patient_id %}selected{% endif %}>{{ pid }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="button" id="overview-open"{% if not selected_patient_id %} disabled{% endif %}>Overview</button>
+
+        <label for="epoch-select" style="margin-top: var(--space-md); display: block;">Epoch</label>
+        <select id="epoch-select" style="width: 100%;">
+            <option value="pre_trigger" selected>Pre-trigger (30 s) — Primary</option>
+            <option value="full">Full clip — Exploratory</option>
+        </select>
+        <p id="epoch-note" class="epoch-note">
+            Primary 30-second pre-trigger measure.
+        </p>
+
+        <div id="single-only-filters">
+        <label for="band-select" style="margin-top: var(--space-md); display: block;">Frequency Band</label>
+        <select id="band-select" style="width: 100%;">
+            <option value="Alpha (8-15Hz)" selected>Alpha (8-15Hz)</option>
+            <option value="Theta (4-8Hz)">Theta (4-8Hz)</option>
+            <option value="Beta (15-30Hz)">Beta (15-30Hz)</option>
+            <option value="Gamma (30-100Hz)">Gamma (30-100Hz)</option>
+            <option value="LowG (30-70Hz)">LowG (30-70Hz)</option>
+            <option value="HighG (70-100Hz)">HighG (70-100Hz)</option>
+            <option value="Broadband (4-100Hz)">Broadband (4-100Hz)</option>
+        </select>
+
+        <label for="metric-select" style="margin-top: var(--space-md); display: block;">Metric</label>
+        <select id="metric-select" style="width: 100%;">
+            <optgroup label="Summary">
+                <option value="global" selected>Global</option>
+                <option value="intra">Intra</option>
+                <option value="inter">Inter</option>
+            </optgroup>
+            <optgroup label="Channel pairs">
+                <option value="pair_0">Pair 1</option>
+                <option value="pair_1">Pair 2</option>
+                <option value="pair_2">Pair 3</option>
+                <option value="pair_3">Pair 4</option>
+                <option value="pair_4">Pair 5</option>
+                <option value="pair_5">Pair 6</option>
+            </optgroup>
+        </select>
+        </div>
+
+        <label style="margin-top: var(--space-md); display: flex; align-items: center; gap: 0.4rem; font-weight: 600;">
+            <input type="checkbox" id="despiked-checkbox" />
+            Despiked
+        </label>
+        <p id="variant-note" class="epoch-note"></p>
+    </div>
+
+    <div class="main-panel">
+        <div id="noDataMessage" class="no-data-msg">
+            Select a patient to load daily PLV trends.
+        </div>
+
+        <div id="vizContainer" class="viz-card" style="display: none;">
+            <div class="trend-plot-header">
+                <h3 id="trend-plot-title">Daily PLV over time</h3>
+                <div class="trend-plot-controls">
+                    <fieldset>
+                        <legend>Time bin</legend>
+                        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; margin-right: 0.75rem;">
+                            <input type="radio" name="plv-bin" id="plv-bin-day" value="day" checked />
+                            Daily
+                        </label>
+                        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;">
+                            <input type="radio" name="plv-bin" id="plv-bin-week" value="week" />
+                            Weekly
+                        </label>
+                    </fieldset>
+                    <fieldset>
+                        <legend>Clips</legend>
+                        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; margin-right: 0.75rem;">
+                            <input type="radio" name="plv-split" id="plv-split-all" value="all" checked />
+                            All
+                        </label>
+                        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;">
+                            <input type="radio" name="plv-split" id="plv-split-day-night" value="day_night" />
+                            Day / Night
+                        </label>
+                    </fieldset>
+                </div>
+            </div>
+            <div id="daily-summary" class="summary-row"></div>
+            <div id="daily-empty" class="no-data-msg" style="display: none;"></div>
+            <div id="daily-plotly-container" style="width: 100%; height: 460px;"></div>
+            <p id="daily-slope-summary" class="summary-row" style="margin-top: var(--space-sm);"></p>
+            <p id="split-note" class="epoch-note" style="display: none;">
+                Day / Night uses America/Chicago clip times (07:00–18:59 day; 19:00–06:59 night).
+                Early-morning night clips belong to the previous evening.
+            </p>
+            <p class="epoch-note" style="margin-top: var(--space-sm);">
+                Exploratory band PLV for QA. Not the paper GLM path.
+                Calendar gaps appear where no eligible clips exist for that period.
+                Daily All uses America/Chicago thumbnail calendar dates.
+            </p>
+        </div>
+    </div>
+</div>
+
+<div
+    id="overview-modal"
+    class="overview-modal-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="overview-modal-title"
+    aria-hidden="true"
+>
+    <div class="overview-modal-box">
+        <div class="overview-modal-toolbar">
+            <h2 id="overview-modal-title">Daily PLV Overview</h2>
+            <div id="overview-summary" class="summary-row" style="margin-bottom: 0;"></div>
+            <div class="overview-zoom">
+                <label for="overview-zoom">Zoom</label>
+                <input type="range" id="overview-zoom" min="1" max="3" step="0.1" value="1" disabled />
+                <span id="overview-zoom-label">1.0×</span>
+                <button type="button" id="overview-zoom-fit" disabled>Fit</button>
+            </div>
+            <div class="overview-export">
+                <button type="button" id="overview-download-html" disabled>Download HTML</button>
+                <button type="button" id="overview-download-png" disabled>Download PNG</button>
+            </div>
+            <button type="button" id="overview-modal-close" class="modal-close-btn" aria-label="Close overview">&times;</button>
+        </div>
+        <div class="overview-modal-body">
+        <p id="overview-montage-note" class="epoch-note overview-modal-note" style="display: none;"></p>
+        <div id="overview-empty" class="no-data-msg overview-modal-empty" style="display: none;"></div>
+        <div id="overview-scroll" class="overview-scroll">
+            <table id="overview-table" class="overview-table"></table>
+        </div>
+        </div>
+    </div>
+</div>
+
+<div
+    id="daily-plv-modal"
+    class="modal-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="daily-plv-modal-title"
+    aria-hidden="true"
+>
+    <div class="modal-box">
+        <div class="modal-toolbar">
+            <h2 id="daily-plv-modal-title">Daily PLV</h2>
+            <button type="button" id="daily-plv-modal-close" class="modal-close-btn" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-content-area">
+            <div id="daily-plv-modal-plot" style="width: 100%; height: 100%;"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', path='js/vendor/plotly.min.js') }}"></script>
+<script type="module" src="{{ url_for('static', path='js/components/net_reorg_daily_plv.js') }}?v=5"></script>
+{% endblock %}

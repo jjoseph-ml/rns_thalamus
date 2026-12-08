@@ -1,0 +1,338 @@
+{% extends "base.html" %}
+
+{% block title %}
+{% if patient_name %}{{ patient_name }} ({{ patient_id }}){% else %}Patient {{ patient_id }}{% endif %} - Sessions
+{% endblock %}
+
+{% block extra_css %}
+<style>
+/* 5-column responsive grid */
+.thumb-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+}
+
+@media (max-width: 1200px) {
+  .thumb-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 992px) {
+  .thumb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 768px) {
+  .thumb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .thumb-grid { grid-template-columns: 1fr; }
+}
+
+.thumb-card {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: all 0.15s ease;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+
+.thumb-card:hover {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+.thumb-img-wrap {
+  width: 100%;
+  height: 120px;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--border-color);
+  overflow: hidden;
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+.thumb-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  background-color: #ffffff;
+}
+
+.thumb-info {
+  padding: var(--space-sm);
+}
+
+.thumb-header {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.thumb-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: var(--space-xs);
+  padding-top: var(--space-xs);
+  border-top: 1px dashed var(--border-color);
+}
+
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-overlay.is-open {
+  display: flex;
+}
+
+.modal-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  width: 95vw;
+  height: 85vh;
+  max-width: 1300px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-lg);
+}
+
+.modal-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-primary);
+}
+
+.modal-close-btn {
+  margin-left: auto;
+}
+
+.modal-content-area {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+  background-color: #ffffff;
+}
+
+.modal-footer {
+  padding: var(--space-sm) var(--space-lg);
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: var(--bg-primary);
+}
+
+.modal-nav {
+  display: flex;
+  gap: var(--space-xs);
+}
+/* Custom Plotly rangeslider colors */
+.rangeslider-handle-min,
+.rangeslider-handle-max {
+  fill: #ffffff !important;
+  stroke: #0284c7 !important;
+}
+.rangeslider-bg {
+  fill: #0284c7 !important;
+}
+.rangeslider-mask-min,
+.rangeslider-mask-max {
+  fill: #e0f2fe !important;
+  fill-opacity: 1 !important;
+}
+.rangeslider-rangeplot {
+  display: none !important;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card-header" style="border: none; padding-bottom: 0;">
+    <div>
+        <h1>
+            {% if patient_name %}
+            ECoG Sessions - {{ patient_name }} ({{ patient_id }})
+            {% else %}
+            ECoG Sessions - Patient {{ patient_id }}
+            {% endif %}
+        </h1>
+    </div>
+    <a href="/iea-detection?patient_id={{ patient_id }}" target="_blank" class="btn btn-primary">Detect IEA</a>
+</div>
+
+<!-- Filter Panel -->
+<div class="card" style="margin-top: var(--space-sm); padding: var(--space-sm) var(--space-md); background-color: #e2e8f0;">
+    <form method="get" action="/patient/{{ patient_id }}/sessions/thumbnails" style="display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: center; margin: 0;">
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="trigger_type" style="margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">Trigger:</label>
+            <select id="trigger_type" name="trigger_type" onchange="this.form.submit()" style="padding: 0.25rem 2rem 0.25rem 0.5rem; font-size: 0.85rem; width: auto; height: auto; margin: 0; min-width: 140px;">
+                <option value="">All Triggers</option>
+                {% for t in trigger_types %}
+                <option value="{{ t }}" {% if trigger_type_filter == t %}selected{% endif %}>{{ t }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="with_stimulation" style="margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">Stimulation:</label>
+            <select id="with_stimulation" name="with_stimulation" onchange="this.form.submit()" style="padding: 0.25rem 2rem 0.25rem 0.5rem; font-size: 0.85rem; width: auto; height: auto; margin: 0; min-width: 160px;">
+                <option value="0" {% if not with_stimulation_filter %}selected{% endif %}>Show All Sessions</option>
+                <option value="1" {% if with_stimulation_filter %}selected{% endif %}>Stimulation Only</option>
+            </select>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="filename" style="margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">Filename:</label>
+            <input type="search" id="filename" name="filename" value="{{ filename_filter|default('') }}" placeholder="Search .dat…" style="padding: 0.25rem 0.5rem; font-size: 0.85rem; width: 14rem; height: auto; margin: 0;" />
+        </div>
+        
+        {% if hvlt_dates %}
+        <div style="display: flex; align-items: center; margin: 0;">
+            <label style="cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); margin: 0;">
+                <input type="checkbox" name="hvlt_only" value="1" onchange="this.form.submit()" {% if hvlt_only_filter %}checked{% endif %} style="width: 1rem; height: 1rem; margin: 0;">
+                HVLT Visit Sessions Only
+            </label>
+        </div>
+        {% endif %}
+        <input type="hidden" name="per_page" value="{{ per_page }}" />
+    </form>
+</div>
+
+<!-- Pagination & Navigation Info -->
+<div class="card" style="margin-top: var(--space-md); padding: var(--space-sm) var(--space-lg); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-md); background-color: #e2e8f0;">
+    <div style="font-size: 0.9rem; font-weight: 500;">
+        {% if total_sessions > 0 %}
+        Showing <strong>{{ (page - 1) * per_page + 1 }} &ndash; {{ show_end }}</strong> of <strong>{{ total_sessions }}</strong> ECoG sessions.
+        {% else %}
+        No sessions found matching filters.
+        {% endif %}
+    </div>
+    
+    {% if total_pages > 1 %}
+    <div style="display: flex; align-items: center; gap: var(--space-md);">
+        <div style="font-size: 0.9rem; color: var(--text-muted);">Page {{ page }} of {{ total_pages }}</div>
+        <div class="modal-nav">
+            {% if page > 1 %}
+            <a href="/patient/{{ patient_id }}/sessions/thumbnails?trigger_type={{ trigger_type_filter }}&with_stimulation={% if with_stimulation_filter %}1{% else %}0{% endif %}&hvlt_only={% if hvlt_only_filter %}1{% else %}0{% endif %}&filename={{ filename_filter|urlencode }}&per_page={{ per_page }}&page=1" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">&laquo; First</a>
+            <a href="/patient/{{ patient_id }}/sessions/thumbnails?trigger_type={{ trigger_type_filter }}&with_stimulation={% if with_stimulation_filter %}1{% else %}0{% endif %}&hvlt_only={% if hvlt_only_filter %}1{% else %}0{% endif %}&filename={{ filename_filter|urlencode }}&per_page={{ per_page }}&page={{ page - 1 }}" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Prev</a>
+            {% endif %}
+            
+            {% if page < total_pages %}
+            <a href="/patient/{{ patient_id }}/sessions/thumbnails?trigger_type={{ trigger_type_filter }}&with_stimulation={% if with_stimulation_filter %}1{% else %}0{% endif %}&hvlt_only={% if hvlt_only_filter %}1{% else %}0{% endif %}&filename={{ filename_filter|urlencode }}&per_page={{ per_page }}&page={{ page + 1 }}" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Next</a>
+            <a href="/patient/{{ patient_id }}/sessions/thumbnails?trigger_type={{ trigger_type_filter }}&with_stimulation={% if with_stimulation_filter %}1{% else %}0{% endif %}&hvlt_only={% if hvlt_only_filter %}1{% else %}0{% endif %}&filename={{ filename_filter|urlencode }}&per_page={{ per_page }}&page={{ total_pages }}" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Last &raquo;</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Sessions Grid -->
+{% if sessions %}
+<div class="thumb-grid">
+    {% for s in sessions %}
+    <div class="thumb-card thumb-link"
+         title="Session {{ s.index }} - {{ s.filename }}"
+         data-patient-id="{{ patient_id }}"
+         data-session-id="{{ s.index }}"
+         data-duration="{{ s.duration_sec }}"
+         data-timestamp="{{ s.timestamp_central or '' }}"
+         data-href="/patient/{{ patient_id }}/session/{{ s.index }}/line-length">
+         
+         <div class="thumb-img-wrap">
+             <!-- Lazily loaded image -->
+             <img class="lazy-thumb" 
+                  src="data:image/gif;base64,R0lGOODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" 
+                  data-src="/api/patient/{{ patient_id }}/session/{{ s.index }}/plot/raw?y_axis=shared_scale_50&amp;thumbnail=1" 
+                  alt="Session {{ s.index }}" 
+                  loading="lazy" />
+         </div>
+         
+         <div class="thumb-info">
+             <div class="thumb-header" style="display: flex; justify-content: space-between; align-items: center;">
+                 <span>{{ s.timestamp_central or '&mdash;' }}</span>
+                 <span class="thumb-duration" style="font-weight: 500; color: var(--text-secondary);">{{ s.duration_sec|round(1) }}s</span>
+             </div>
+             <div class="thumb-footer">
+                 <span class="badge badge-primary">{{ s.trigger or 'Unknown' }}</span>
+                 <a href="/patient/{{ patient_id }}/session/{{ s.index }}/line-length" class="btn btn-secondary" style="padding: 0.15rem 0.40rem; font-size: 0.75rem; border-color: #10b981; color: #047857;">Line Length</a>
+             </div>
+         </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-danger" style="margin-top: var(--space-md);">
+    No sessions matching filters found.
+</div>
+{% endif %}
+
+<!-- Signal Modal Overlay -->
+<div id="ecog-modal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-box">
+        <div class="modal-toolbar">
+            <span style="font-weight: 700; font-size: 0.95rem;">ECoG Signal View</span>
+            
+            <label for="modal-gain" class="form-label" style="margin-bottom: 0;">Gain:</label>
+            <select id="modal-gain" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem;">
+                <option value="0.1">0.1X</option>
+                <option value="0.25">0.25X</option>
+                <option value="0.5">0.5X</option>
+                <option value="1" selected>1X</option>
+                <option value="2">2X</option>
+                <option value="4">4X</option>
+                <option value="8">8X</option>
+            </select>
+            
+            <label for="modal-zoom" class="form-label" style="margin-bottom: 0; margin-left: var(--space-sm);">Zoom:</label>
+            <select id="modal-zoom" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem;">
+                <option value="" selected>Full width</option>
+                <option value="10">10 s</option>
+                <option value="30">30 s</option>
+                <option value="60">60 s</option>
+            </select>
+            
+            <span id="modal-timestamp" style="font-weight: 600; font-size: 0.85rem; color: var(--text-secondary); margin-left: var(--space-md);"></span>
+            
+            <button type="button" id="modal-close" class="btn btn-secondary modal-close-btn" style="padding: 0.25rem 0.60rem; font-size: 0.8rem;">Close</button>
+        </div>
+        
+        <div id="modal-plotly-container" class="modal-content-area"></div>
+        
+        <div class="modal-footer">
+            <a id="modal-full-page-link" href="" target="_blank" class="btn btn-primary" style="font-size: 0.8rem;">Open Full Session Page</a>
+            <div class="modal-nav">
+                <button type="button" id="modal-prev" class="btn btn-secondary" style="font-size: 0.8rem;" disabled>Previous</button>
+                <button type="button" id="modal-next" class="btn btn-secondary" style="font-size: 0.8rem;" disabled>Next</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/vendor/plotly.min.js"></script>
+<script type="module" src="{{ url_for('static', path='js/components/session_thumbnails.js') }}?v=6"></script>
+{% endblock %}

@@ -1,0 +1,708 @@
+{% extends "base.html" %}
+
+{% block title %}
+{% if patient_name %}{{ patient_name }} ({{ patient_id }}){% else %}Patient {{ patient_id }}{% endif %} - Net Reorg Explorer
+{% endblock %}
+
+{% block extra_css %}
+<style>
+/* 5-column responsive grid */
+.thumb-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+}
+
+@media (max-width: 1200px) {
+  .thumb-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 992px) {
+  .thumb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 768px) {
+  .thumb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .thumb-grid { grid-template-columns: 1fr; }
+}
+
+.thumb-card {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: all 0.15s ease;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+
+.thumb-card:hover {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+}
+
+.thumb-img-wrap {
+  width: 100%;
+  height: 120px;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--border-color);
+  overflow: hidden;
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+.thumb-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  background-color: #ffffff;
+}
+
+.thumb-info {
+  padding: var(--space-sm);
+}
+
+.thumb-header {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.thumb-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: var(--space-xs);
+  padding-top: var(--space-xs);
+  border-top: 1px dashed var(--border-color);
+}
+
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+}
+
+#spectrogram-modal.modal-overlay {
+  z-index: 1100;
+}
+
+.modal-overlay.is-open {
+  display: flex;
+}
+
+.modal-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  width: 95vw;
+  height: 85vh;
+  max-width: 1300px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-lg);
+}
+
+.modal-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-lg);
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-primary);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.modal-close-btn {
+  margin-left: auto;
+}
+
+.modal-content-area {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+  background-color: #ffffff;
+}
+
+.modal-footer {
+  padding: var(--space-sm) var(--space-lg);
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  background-color: var(--bg-primary);
+  flex-shrink: 0;
+}
+
+.modal-footer-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.modal-timestamp {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.spike-bookmark-btn {
+  flex-shrink: 0;
+}
+
+.spike-bookmark-btn.is-bookmarked {
+  background-color: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.spike-bookmark-btn.is-bookmarked:hover {
+  background-color: #115e59;
+  border-color: #115e59;
+}
+
+.modal-nav {
+  display: flex;
+  gap: var(--space-xs);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.control-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* Custom Plotly rangeslider colors */
+.rangeslider-handle-min,
+.rangeslider-handle-max {
+  fill: #ffffff !important;
+  stroke: #0284c7 !important;
+}
+.rangeslider-bg {
+  fill: #0284c7 !important;
+}
+.rangeslider-mask-min,
+.rangeslider-mask-max {
+  fill: #e0f2fe !important;
+  fill-opacity: 1 !important;
+}
+.rangeslider-rangeplot {
+  display: none !important;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+{% if not patient_id %}
+<div class="card" style="margin-top: var(--space-md); padding: var(--space-lg); text-align: center;">
+    <div style="font-size: 3rem; margin-bottom: var(--space-sm);">📊</div>
+    <h2>No Patient Selected</h2>
+    <p style="color: var(--text-secondary); margin-bottom: var(--space-md);">Please select a patient from the Patient Directory page to inspect Net Reorg Scheduled recordings.</p>
+    <a href="/" class="btn btn-primary">Go to Patient Directory</a>
+</div>
+{% else %}
+
+<div class="card-header" style="border: none; padding-bottom: 0;">
+    <div>
+        <h1>
+            {% if patient_name %}
+            Net Reorg Explorer - {{ patient_name }} ({{ patient_id }})
+            {% else %}
+            Net Reorg Explorer - Patient {{ patient_id }}
+            {% endif %}
+        </h1>
+    </div>
+    {% if is_thalamic %}
+    <span class="badge badge-thalamic" style="background-color: #f3e8ff; color: #6b21a8; font-size: 0.9rem; padding: 0.3rem 0.8rem; font-weight: 600;">Thalamic Patient</span>
+    {% endif %}
+    {% if pregen_percent == 100 %}
+    <span class="badge badge-cached" style="background-color: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; font-size: 0.9rem; padding: 0.3rem 0.8rem; font-weight: 600; margin-left: 0.5rem;">Thumbnails - 100%</span>
+    {% else %}
+    <span class="badge badge-uncached" style="background-color: #fef9c3; color: #854d0e; border: 1px solid #fef08a; font-size: 0.9rem; padding: 0.3rem 0.8rem; font-weight: 600; margin-left: 0.5rem;">Thumbnails - {{ pregen_percent }}%</span>
+    {% endif %}
+    
+    {% if catalog_total is defined and catalog_total|default(0) > 0 %}
+        {% if catalog_missing|default(0) == 0 %}
+        <span class="badge badge-catalog-ok" style="background-color: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; font-size: 0.9rem; padding: 0.3rem 0.8rem; font-weight: 600; margin-left: 0.5rem;" title="All scheduled clips in catalog are present on disk">Catalog: {{ catalog_present|default(0) }}/{{ catalog_total|default(0) }} on disk (100%)</span>
+        {% else %}
+        <span class="badge badge-catalog-warning" style="background-color: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-size: 0.9rem; padding: 0.3rem 0.8rem; font-weight: 600; margin-left: 0.5rem;" title="{{ catalog_missing|default(0) }} scheduled clips listed in catalog are missing from disk and will be skipped">Catalog: {{ catalog_present|default(0) }}/{{ catalog_total|default(0) }} on disk ({{ catalog_percent|default(0) }}%)</span>
+        {% endif %}
+    {% endif %}
+
+    {% if stim_cache_exists is defined %}
+        {% if stim_cache_exists %}
+        <span class="badge badge-stim-cached" style="background-color: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; font-size: 0.9rem; padding: 0.3rem 0.8rem; font-weight: 600; margin-left: 0.5rem;" title="Stimulation detection cache exists (Step 2 completed)">Stim Cache: Present</span>
+        {% else %}
+        <span class="badge badge-stim-missing" style="background-color: #fef9c3; color: #854d0e; border: 1px solid #fef08a; font-size: 0.9rem; padding: 0.3rem 0.8rem; font-weight: 600; margin-left: 0.5rem;" title="Stimulation detection cache is missing. Run Step 2 script to pre-calculate stimulations.">Stim Cache: Missing</span>
+        {% endif %}
+    {% endif %}
+</div>
+
+<!-- Filter Panel -->
+<div class="card" style="margin-top: var(--space-sm); padding: var(--space-sm) var(--space-md); background-color: #e2e8f0;">
+    <form id="filterForm" method="get" action="/net-reorg-explorer" style="display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: center; margin: 0;">
+        <input type="hidden" name="patient_id" value="{{ patient_id }}" />
+        
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="with_stimulation" style="margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">Stimulation Filter:</label>
+            <select id="with_stimulation" name="with_stimulation" onchange="this.form.submit()" style="padding: 0.25rem 2rem 0.25rem 0.5rem; font-size: 0.85rem; width: auto; height: auto; margin: 0; min-width: 220px;">
+                <option value="0" {% if not with_stimulation_filter %}selected{% endif %}>Show all</option>
+                <option value="1" {% if with_stimulation_filter %}selected{% endif %}>Stimulations Only</option>
+            </select>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="filename" style="margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">Filename:</label>
+            <input type="search" id="filename" name="filename" value="{{ filename_filter|default('') }}" placeholder="Search .dat…" style="padding: 0.25rem 0.5rem; font-size: 0.85rem; width: 14rem; height: auto; margin: 0;" />
+        </div>
+
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="date_from" style="margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">From:</label>
+            <input type="date" id="date_from" name="date_from" value="{{ date_from_filter|default('') }}" style="padding: 0.25rem 0.5rem; font-size: 0.85rem; width: auto; height: auto; margin: 0;" />
+            <label for="date_to" style="margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">To:</label>
+            <input type="date" id="date_to" name="date_to" value="{{ date_to_filter|default('') }}" style="padding: 0.25rem 0.5rem; font-size: 0.85rem; width: auto; height: auto; margin: 0;" />
+            <button type="button" id="clear-date-filters" class="btn btn-secondary" style="font-size: 0.8rem; padding: 0.25rem 0.6rem;">Clear</button>
+        </div>
+        {% if analysis_filter_label %}
+        <span id="analysis-filter-label" style="font-size: 0.85rem; color: var(--text-secondary); white-space: nowrap;">{{ analysis_filter_label }}</span>
+        {% endif %}
+        {% if analysis_date_filter %}
+        <input type="hidden" name="analysis_date" value="{{ analysis_date_filter }}" />
+        <input type="hidden" name="analysis_bin" value="{{ analysis_bin_filter }}" />
+        <input type="hidden" name="clip_period" value="{{ clip_period_filter }}" />
+        {% endif %}
+        {% if plv_epoch_filter %}
+        <input type="hidden" name="plv_epoch" value="{{ plv_epoch_filter }}" />
+        <input type="hidden" name="plv_despiked" value="{{ plv_despiked_filter }}" />
+        {% endif %}
+
+        <div style="display: flex; align-items: center; gap: var(--space-xs);">
+            <label for="spike_bookmarked" style="margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">Spike Bookmark:</label>
+            <select id="spike_bookmarked" name="spike_bookmarked" onchange="this.form.submit()" style="padding: 0.25rem 2rem 0.25rem 0.5rem; font-size: 0.85rem; width: auto; height: auto; margin: 0; min-width: 170px;">
+                <option value="0" {% if not spike_bookmarked_filter %}selected{% endif %}>All</option>
+                <option value="1" {% if spike_bookmarked_filter %}selected{% endif %}>Bookmarked only</option>
+            </select>
+        </div>
+
+        {% set pretrigger_any = pretrigger_ll_exists|default(false) or pretrigger_desai_exists|default(false) %}
+        <button
+            type="button"
+            id="btn-pretrigger-features"
+            class="btn"
+            style="font-size: 0.85rem; padding: 0.3rem 0.75rem; margin-left: auto; border: 1px solid {% if pretrigger_any %}#bbf7d0{% else %}#fef08a{% endif %}; background-color: {% if pretrigger_any %}#dcfce7{% else %}#fef9c3{% endif %}; color: {% if pretrigger_any %}#15803d{% else %}#854d0e{% endif %}; font-weight: 600;"
+            title="{% if pretrigger_ll_exists|default(false) and pretrigger_desai_exists|default(false) %}LL + Desai present{% elif pretrigger_ll_exists|default(false) %}LL only{% elif pretrigger_desai_exists|default(false) %}Desai only{% else %}Run Step 3d aggregation{% endif %}"
+        >Pre-trigger features</button>
+        {% set daily = daily_plv_presence|default({}) %}
+        {% set daily_count = daily.present_count|default(0) %}
+        {% if daily_count == 4 %}
+            {% set daily_border = '#bbf7d0' %}
+            {% set daily_bg = '#dcfce7' %}
+            {% set daily_color = '#15803d' %}
+            {% set daily_title = 'All Pre-trigger/Full raw and despiked patient PLV NPZs present' %}
+        {% elif daily_count > 0 %}
+            {% set daily_border = '#fdba74' %}
+            {% set daily_bg = '#ffedd5' %}
+            {% set daily_color = '#9a3412' %}
+            {% set daily_title = 'Missing: ' ~ (daily.missing_labels|default([])|join(', ')) %}
+        {% else %}
+            {% set daily_border = '#fef08a' %}
+            {% set daily_bg = '#fef9c3' %}
+            {% set daily_color = '#854d0e' %}
+            {% set daily_title = 'Run Step 5c (scripts/009_aggregate_plv.py) for Pre-trigger/Full raw and despiked PLV NPZs' %}
+        {% endif %}
+        <a
+            id="btn-daily-plv"
+            class="btn"
+            href="/net-reorg/daily-plv?patient_id={{ patient_id }}"
+            style="font-size: 0.85rem; padding: 0.3rem 0.75rem; border: 1px solid {{ daily_border }}; background-color: {{ daily_bg }}; color: {{ daily_color }}; font-weight: 600; text-decoration: none;"
+            title="{{ daily_title }}"
+        >Daily PLV</a>
+        {% set glm = poisson_glm_presence|default({}) %}
+        {% set glm_state = glm.state|default('missing') %}
+        {% if glm_state == 'complete' %}
+            {% set glm_border = '#bbf7d0' %}
+            {% set glm_bg = '#dcfce7' %}
+            {% set glm_color = '#15803d' %}
+            {% set glm_title = 'Step 7 Daily_NTF_Clinical and Poisson_Therapy_GLM pickles present' %}
+        {% elif glm_state == 'partial' %}
+            {% set glm_border = '#fdba74' %}
+            {% set glm_bg = '#ffedd5' %}
+            {% set glm_color = '#9a3412' %}
+            {% set glm_title = 'Missing: ' ~ (glm.missing_labels|default([])|join(', ')) %}
+        {% else %}
+            {% set glm_border = '#fef08a' %}
+            {% set glm_bg = '#fef9c3' %}
+            {% set glm_color = '#854d0e' %}
+            {% set glm_title = 'Run Step 7 (scripts/012_fit_poisson_glm.py)' %}
+        {% endif %}
+        <a
+            id="btn-poisson-glm"
+            class="btn"
+            href="/net-reorg/poisson-glm?patient_id={{ patient_id }}"
+            style="font-size: 0.85rem; padding: 0.3rem 0.75rem; border: 1px solid {{ glm_border }}; background-color: {{ glm_bg }}; color: {{ glm_color }}; font-weight: 600; text-decoration: none;"
+            title="{{ glm_title }}"
+        >Poisson GLM</a>
+    </form>
+</div>
+
+<!-- Pagination & Navigation Info -->
+<div id="paginationPanel" class="card" style="margin-top: var(--space-md); padding: var(--space-sm) var(--space-lg); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-md); background-color: #e2e8f0;">
+    <div id="paginationInfo" style="font-size: 0.9rem; font-weight: 500;">
+        Loading Scheduled clips...
+    </div>
+    
+    <div id="paginationNav" style="display: none; align-items: center; gap: var(--space-md);">
+        <div id="pageLabel" style="font-size: 0.9rem; color: var(--text-muted);">Page - of -</div>
+        <div class="modal-nav">
+            <button type="button" id="btnFirst" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">&laquo; First</button>
+            <button type="button" id="btnPrev" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Prev</button>
+            <button type="button" id="btnNext" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Next</button>
+            <button type="button" id="btnLast" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Last &raquo;</button>
+        </div>
+    </div>
+</div>
+
+<!-- Clips Grid -->
+<div id="clipsGrid" class="thumb-grid">
+    <!-- Will be filled dynamically by JavaScript -->
+</div>
+
+<div id="noClipsAlert" class="alert alert-danger" style="margin-top: var(--space-md); display: none;">
+    No Scheduled clips matching the filter found.
+</div>
+
+<!-- Net Reorg Modal Overlay -->
+
+<!-- Pre-trigger features modal (Step 3d) -->
+<div id="pretrigger-modal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-box" style="max-width: 900px; height: auto; max-height: 85vh;">
+        <div class="modal-toolbar">
+            <strong style="font-size: 1rem;">Pre-trigger features</strong>
+            <div style="display: inline-flex; align-items: center; gap: var(--space-sm); margin-left: var(--space-md);">
+                <label for="pretrigger-feature" class="form-label" style="margin-bottom: 0; white-space: nowrap;">Feature:</label>
+                <select id="pretrigger-feature" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;">
+                    <option value="ll_mean">LL mean</option>
+                    <option value="ll_variance">LL variance</option>
+                    <option value="ll_spike_rate">LL spike rate</option>
+                    <option value="desai_rate">Desai rate</option>
+                </select>
+                <label for="pretrigger-threshold" class="form-label" style="margin-bottom: 0; white-space: nowrap;">Threshold:</label>
+                <select id="pretrigger-threshold" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;" disabled>
+                    <option value="">—</option>
+                </select>
+            </div>
+            <button type="button" id="pretrigger-modal-close" class="modal-close-btn" aria-label="Close" style="margin-left: auto;">&times;</button>
+        </div>
+        <div class="modal-content-area" style="padding: var(--space-md);">
+            <div id="pretrigger-summary" style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: var(--space-sm);"></div>
+            <div id="pretrigger-empty" style="display: none; padding: var(--space-lg); color: var(--text-secondary);"></div>
+            <div id="pretrigger-plotly-container" style="width: 100%; height: 420px;"></div>
+        </div>
+        <div class="modal-footer" style="justify-content: flex-start; align-items: flex-start; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; color: var(--text-muted); line-height: 1.35;">
+            <div>Patient-level Step 3d summary from Pre_Trigger aggregation (LL and Desai features). Each Scheduled clip is typically ~90 s; this summary uses only the first 30 s (the start of the pre-trigger window), not the full recording.</div>
+            <div>Bars show the mean across included clips for each channel. LL spike rate is in spikes/sec over the 30 s pre-trigger window (not raw spike counts). Desai rate is the fraction of samples above the threshold (0 to 1). Threshold applies only to LL spike rate and Desai rate.</div>
+        </div>
+    </div>
+</div>
+
+<div id="net-reorg-modal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-box">
+        <div class="modal-toolbar">
+            <!-- Show/Hide Options -->
+            <label class="control-item" style="cursor: pointer; user-select: none;">
+                <input type="checkbox" id="modal-show-raw" checked /> Show Raw (Grey)
+            </label>
+            <label class="control-item" style="cursor: pointer; user-select: none;">
+                <input type="checkbox" id="modal-show-blanked" checked /> Show Blanked (Blue)
+            </label>
+            <label class="control-item" style="cursor: pointer; user-select: none;">
+                <input type="checkbox" id="modal-highlight-stims" checked /> Highlight Stims
+            </label>
+            
+            <!-- Step 3 Overlay Options -->
+            <!-- LL_DUR_EXPLORE: temporary fixed-window selector -->
+            <div class="modal-ll-window-control" style="display: inline-flex; align-items: center; gap: var(--space-xs);">
+                <label for="modal-ll-window" class="form-label" style="margin-bottom: 0; white-space: nowrap;">LL window:</label>
+                <select id="modal-ll-window" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;">
+                    <option value="0.04" selected>40 ms</option>
+                    <option value="0.08">80 ms</option>
+                    <option value="0.16">160 ms</option>
+                    <option value="0.32">320 ms</option>
+                </select>
+            </div>
+            <label class="control-item modal-ll-control" style="cursor: pointer; user-select: none; display: none; align-items: center; gap: var(--space-xs);">
+                <input type="checkbox" id="modal-show-ll" checked /> Show LL (Orange)
+            </label>
+            <label class="control-item modal-spike-control" style="cursor: pointer; user-select: none; display: none; align-items: center; gap: var(--space-xs);">
+                <input type="checkbox" id="modal-show-ll-spikes" checked /> LL Spikes
+            </label>
+            <div class="modal-ll-z-control" style="display: none; align-items: center; gap: var(--space-xs);">
+                <label for="modal-ll-z-threshold" class="form-label" style="margin-bottom: 0; white-space: nowrap;">LL Z:</label>
+                <select id="modal-ll-z-threshold" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8</option>
+                    <option value="9">9</option>
+                    <option value="10" selected>10</option>
+                    <option value="11">11</option>
+                    <option value="12">12</option>
+                    <option value="13">13</option>
+                    <option value="14">14</option>
+                    <option value="15">15</option>
+                    <option value="16">16</option>
+                    <option value="17">17</option>
+                    <option value="18">18</option>
+                    <option value="19">19</option>
+                    <option value="20">20</option>
+                </select>
+            </div>
+            <label class="control-item modal-desai-control" style="cursor: pointer; user-select: none; display: none; align-items: center; gap: var(--space-xs);">
+                <input type="checkbox" id="modal-show-desai-spikes" checked /> Desai Spikes
+            </label>
+            <div class="modal-desai-z-control" style="display: none; align-items: center; gap: var(--space-xs);">
+                <label for="modal-desai-z-threshold" class="form-label" style="margin-bottom: 0; white-space: nowrap;">Desai Z:</label>
+                <select id="modal-desai-z-threshold" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;">
+                    <option value="1">1</option>
+                    <option value="1.5">1.5</option>
+                    <option value="2">2</option>
+                    <option value="2.5">2.5</option>
+                    <option value="3">3</option>
+                    <option value="3.5">3.5</option>
+                    <option value="4">4</option>
+                    <option value="4.5">4.5</option>
+                    <option value="5">5</option>
+                    <option value="5.5">5.5</option>
+                    <option value="6">6</option>
+                    <option value="6.5">6.5</option>
+                    <option value="7">7</option>
+                    <option value="7.5">7.5</option>
+                    <option value="8">8</option>
+                    <option value="8.5">8.5</option>
+                    <option value="9">9</option>
+                    <option value="9.5">9.5</option>
+                    <option value="10" selected>10</option>
+                    <option value="10.5">10.5</option>
+                    <option value="11">11</option>
+                    <option value="11.5">11.5</option>
+                    <option value="12">12</option>
+                    <option value="12.5">12.5</option>
+                    <option value="13">13</option>
+                    <option value="13.5">13.5</option>
+                    <option value="14">14</option>
+                    <option value="14.5">14.5</option>
+                    <option value="15">15</option>
+                    <option value="15.5">15.5</option>
+                    <option value="16">16</option>
+                    <option value="16.5">16.5</option>
+                    <option value="17">17</option>
+                    <option value="17.5">17.5</option>
+                    <option value="18">18</option>
+                    <option value="18.5">18.5</option>
+                    <option value="19">19</option>
+                    <option value="19.5">19.5</option>
+                    <option value="20">20</option>
+                </select>
+            </div>
+
+            <!-- PATIENT_WIDE_EXPLORE: Z scale toggle (removable with patient-wide backend) -->
+            <div class="modal-z-scale-control" style="display: none; align-items: center; gap: var(--space-xs);">
+                <label for="modal-z-scale" class="form-label" style="margin-bottom: 0; white-space: nowrap;">Z scale:</label>
+                <select id="modal-z-scale" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;">
+                    <option value="per_clip" selected>Per clip</option>
+                    <option value="patient_wide">Patient-wide</option>
+                </select>
+            </div>
+
+            <button type="button" id="btn-view-spectrogram" class="btn btn-secondary" style="display: none; padding: 0.25rem 0.60rem; font-size: 0.8rem; margin-left: var(--space-sm);">View spectrogram</button>
+            <button type="button" id="btn-view-plv" class="btn btn-secondary" style="display: none; padding: 0.25rem 0.60rem; font-size: 0.8rem; margin-left: var(--space-sm);">View PLV</button>
+            
+            <button type="button" id="modal-close" class="btn btn-secondary modal-close-btn" style="padding: 0.25rem 0.60rem; font-size: 0.8rem;">Close</button>
+        </div>
+        
+        <div id="modal-plotly-container" class="modal-content-area"></div>
+        
+        <div class="modal-footer">
+            <div class="modal-footer-controls">
+                <label for="modal-gain" class="form-label" style="margin-bottom: 0;">Gain:</label>
+                <select id="modal-gain" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem;">
+                    <option value="0.1">0.1X</option>
+                    <option value="0.25">0.25X</option>
+                    <option value="0.5">0.5X</option>
+                    <option value="1" selected>1X</option>
+                    <option value="2">2X</option>
+                    <option value="4">4X</option>
+                    <option value="8">8X</option>
+                </select>
+
+                <div class="modal-ll-control" style="display: none; align-items: center; gap: var(--space-xs);">
+                    <label for="modal-gain-ll" class="form-label" style="margin-bottom: 0; white-space: nowrap;">Gain LL:</label>
+                    <select id="modal-gain-ll" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;">
+                        <option value="0.25">0.25X</option>
+                        <option value="0.5" selected>0.5X</option>
+                        <option value="1">1X</option>
+                        <option value="2">2X</option>
+                        <option value="4">4X</option>
+                        <option value="8">8X</option>
+                    </select>
+                </div>
+
+                <label for="modal-zoom" class="form-label" style="margin-bottom: 0;">Zoom:</label>
+                <select id="modal-zoom" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem;">
+                    <option value="full" selected>Full width</option>
+                    <option value="30">30 s</option>
+                    <option value="10">10 s</option>
+                    <option value="5">5 s</option>
+                </select>
+            </div>
+
+            <span id="modal-timestamp" class="modal-timestamp"></span>
+
+            <button type="button" id="modal-spike-bookmark" class="btn btn-secondary spike-bookmark-btn" style="font-size: 0.8rem;" aria-pressed="false" disabled>☆ Mark spike</button>
+
+            <div class="modal-nav">
+                <button type="button" id="modal-prev" class="btn btn-secondary" style="font-size: 0.8rem;" disabled>Previous</button>
+                <button type="button" id="modal-next" class="btn btn-secondary" style="font-size: 0.8rem;" disabled>Next</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Spectrogram modal (Step 4 wavelet / Raw STFT) -->
+<div id="spectrogram-modal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-box">
+        <div class="modal-toolbar">
+            <strong style="font-size: 0.95rem; margin-right: var(--space-sm);">Spectrogram</strong>
+            <div style="display: inline-flex; align-items: center; gap: var(--space-xs);">
+                <label for="spec-mode" class="form-label" style="margin-bottom: 0; white-space: nowrap;">Mode:</label>
+                <select id="spec-mode" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;">
+                    <option value="wavelet">Wavelet</option>
+                    <option value="stft">Raw STFT</option>
+                </select>
+            </div>
+            <label id="spec-blank-stims-wrap" class="control-item" style="cursor: pointer; user-select: none; display: none; align-items: center; gap: var(--space-xs);">
+                <input type="checkbox" id="spec-blank-stims" checked /> Blank stimulation artifacts
+            </label>
+            <label class="control-item" style="cursor: pointer; user-select: none;">
+                <input type="checkbox" id="spec-highlight-stims" checked /> Highlight Stims
+            </label>
+            <button type="button" id="spec-close" class="btn btn-secondary modal-close-btn" style="padding: 0.25rem 0.60rem; font-size: 0.8rem;">Close</button>
+        </div>
+        <div id="spec-plotly-container" class="modal-content-area"></div>
+        <div class="modal-footer">
+            <div class="modal-footer-controls">
+                <label for="spec-zoom" class="form-label" style="margin-bottom: 0;">Zoom:</label>
+                <select id="spec-zoom" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem;">
+                    <option value="full" selected>Full width</option>
+                    <option value="30">30 s</option>
+                    <option value="10">10 s</option>
+                    <option value="5">5 s</option>
+                </select>
+            </div>
+            <span id="spec-timestamp" class="modal-timestamp"></span>
+            <div class="modal-nav">
+                <button type="button" id="spec-prev" class="btn btn-secondary" style="font-size: 0.8rem;" disabled>Previous</button>
+                <button type="button" id="spec-next" class="btn btn-secondary" style="font-size: 0.8rem;" disabled>Next</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- PLV modal (Step 5 connectivity) -->
+<div id="plv-modal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-box">
+        <div class="modal-toolbar">
+            <strong style="font-size: 0.95rem; margin-right: var(--space-sm);">PLV</strong>
+            <div style="display: inline-flex; align-items: center; gap: var(--space-xs);">
+                <label for="plv-epoch" class="form-label" style="margin-bottom: 0; white-space: nowrap;">Epoch:</label>
+                <select id="plv-epoch" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;">
+                    <option value="pre_trigger" selected>Pre-trigger (30 s)</option>
+                    <option value="full">Full clip</option>
+                </select>
+            </div>
+            <label class="control-item" style="cursor: pointer; user-select: none;">
+                <input type="checkbox" id="plv-despiked" /> Despiked
+            </label>
+            <div style="display: inline-flex; align-items: center; gap: var(--space-xs);">
+                <label for="plv-view" class="form-label" style="margin-bottom: 0; white-space: nowrap;">View:</label>
+                <select id="plv-view" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;">
+                    <option value="heatmap" selected>Frequency × pair</option>
+                    <option value="matrix">4 × 4 matrix</option>
+                </select>
+            </div>
+            <div id="plv-band-wrap" style="display: none; align-items: center; gap: var(--space-xs);">
+                <label for="plv-band" class="form-label" style="margin-bottom: 0; white-space: nowrap;">Band/freq:</label>
+                <select id="plv-band" style="width: auto; padding: 0.2rem 0.4rem; font-size: 0.85rem; margin: 0;"></select>
+            </div>
+            <button type="button" id="plv-close" class="btn btn-secondary modal-close-btn" style="padding: 0.25rem 0.60rem; font-size: 0.8rem;">Close</button>
+        </div>
+        <div id="plv-plotly-container" class="modal-content-area"></div>
+        <div class="modal-footer">
+            <span id="plv-diagnostics" class="modal-timestamp" style="max-width: 45%;"></span>
+            <span id="plv-timestamp" class="modal-timestamp"></span>
+            <div class="modal-nav">
+                <button type="button" id="plv-prev" class="btn btn-secondary" style="font-size: 0.8rem;" disabled>Previous</button>
+                <button type="button" id="plv-next" class="btn btn-secondary" style="font-size: 0.8rem;" disabled>Next</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if patient_id %}
+<script src="/static/js/vendor/plotly.min.js"></script>
+<script>
+    // Embed patient ID and current filter state for JS access
+    window.NET_REORG_PATIENT_ID = "{{ patient_id }}";
+    window.NET_REORG_WITH_STIMULATION = {{ 1 if with_stimulation_filter else 0 }};
+    window.NET_REORG_SPIKE_BOOKMARKED = {{ 1 if spike_bookmarked_filter else 0 }};
+    window.NET_REORG_FILENAME = {{ (filename_filter|default(''))|tojson }};
+    window.NET_REORG_DATE_FROM = {{ (date_from_filter|default(''))|tojson }};
+    window.NET_REORG_DATE_TO = {{ (date_to_filter|default(''))|tojson }};
+    window.NET_REORG_ANALYSIS_DATE = {{ (analysis_date_filter|default(''))|tojson }};
+    window.NET_REORG_ANALYSIS_BIN = {{ (analysis_bin_filter|default(''))|tojson }};
+    window.NET_REORG_CLIP_PERIOD = {{ (clip_period_filter|default(''))|tojson }};
+    window.NET_REORG_PLV_EPOCH = {{ (plv_epoch_filter|default(''))|tojson }};
+    window.NET_REORG_PLV_DESPIKED = {{ (plv_despiked_filter|default(''))|tojson }};
+    window.NET_REORG_ANALYSIS_LABEL = {{ (analysis_filter_label|default(''))|tojson }};
+</script>
+<script type="module" src="{{ url_for('static', path='js/components/net_reorg_explorer.js') }}?v=17"></script>
+{% endif %}
+{% endblock %}

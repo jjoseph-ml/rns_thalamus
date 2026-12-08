@@ -1,0 +1,621 @@
+{% extends "base.html" %}
+{% block title %}Paper Viz - RNS ECoG{% endblock %}
+{% block active_paper_viz %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+.fig-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 var(--space-sm) 0;
+}
+.fig-title-row h2 {
+    margin: 0;
+}
+.help-btn {
+    background: var(--color-primary-light, #e0f2fe);
+    border: 1px solid var(--color-primary, #0284c7);
+    color: var(--color-primary, #0284c7);
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1;
+    padding: 0;
+}
+.fig2-modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 1100;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+.fig2-modal-overlay.is-open {
+    display: flex;
+}
+.fig2-modal-box {
+    background: var(--bg-surface, #fff);
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: var(--radius-md, 8px);
+    width: min(36rem, 100%);
+    max-height: 85vh;
+    overflow: auto;
+    box-shadow: var(--shadow-lg, 0 10px 25px rgba(0,0,0,0.15));
+    padding: 1rem 1.25rem 1.25rem;
+}
+.fig2-modal-box h2 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+.fig2-modal-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+.fig2-modal-box h3 {
+    margin: 0.9rem 0 0.35rem;
+    font-size: 0.9rem;
+}
+.fig2-modal-box ul {
+    margin: 0;
+    padding-left: 1.15rem;
+    color: var(--text-secondary);
+    font-size: 0.92rem;
+    line-height: 1.5;
+}
+.fig2-modal-close {
+    margin-left: auto;
+    font-size: 1.4rem;
+    line-height: 1;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: var(--text-secondary);
+}
+.fig2-fill-btn {
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+    border-radius: 4px;
+    border: 1px solid var(--color-primary, #0284c7);
+    background: #ffffff;
+    color: var(--color-primary, #0284c7);
+    cursor: pointer;
+}
+.fig2-fill-btn[aria-pressed="true"] {
+    background: var(--color-primary, #0284c7);
+    color: #ffffff;
+}
+.fig2-expand-btn {
+    flex: 0 0 auto;
+    background: var(--color-primary-light, #e0f2fe);
+    border: 1px solid var(--color-primary, #0284c7);
+    color: var(--color-primary, #0284c7);
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1;
+    padding: 0;
+}
+.fig2-patients-box {
+    width: min(72rem, 100%);
+}
+.fig2-expand-btn.fig2-rawplv-btn {
+    width: auto;
+    padding: 0 0.4rem;
+    font-size: 11px;
+}
+#fig2-patients-plot,
+#fig2-rawplv-plot,
+#fig2-expand-plot {
+    height: 560px;
+}
+#fig2-grid.is-loading {
+    opacity: 0.45;
+    pointer-events: none;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<h1>Paper Viz</h1>
+<p>Khambati (2021) publication plots from this pipeline’s artifacts. Plots are added one figure at a time.</p>
+
+<section class="card" style="margin-top: var(--space-lg); padding: var(--space-lg);" aria-label="Khambati Figure 1D analog">
+    <h2 style="margin-top: 0;">Fig 1D analog — clipped seizure reduction by responder status</h2>
+    <p style="color: var(--text-secondary); font-size: 0.95rem;">
+        Artifact: <code>state.sqlite3/np_reference</code>.
+        Each panel pairs <code>ResponderStatus_*mo</code> with <code>PctChangeInSeizureRate_*mo</code> at the same horizon.
+        Groups are only Responders and Non Responders. Unclassified and blank statuses are excluded.
+        Status is the curated column, not a cutoff on the plotted percent.
+        Y values are the signed % change in seizure rate: negative = fewer seizures, positive = more.
+        Points beyond ±500% are off-scale and hidden; each panel reports how many.
+        CSV is read on each request, so later edits show up on refresh.
+    </p>
+    <div id="fig1d-row" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem;">
+        <div>
+            <div style="font-size: 0.8rem; font-weight: 600;">6 months</div>
+            <p id="fig1d-summary-6" class="summary-row"></p>
+            <div id="fig1d-plot-6" style="height: 360px;"></div>
+            <p id="fig1d-missing-6" style="color: var(--text-muted); font-size: 0.8rem;"></p>
+        </div>
+        <div>
+            <div style="font-size: 0.8rem; font-weight: 600;">12 months</div>
+            <p id="fig1d-summary-12" class="summary-row"></p>
+            <div id="fig1d-plot-12" style="height: 360px;"></div>
+            <p id="fig1d-missing-12" style="color: var(--text-muted); font-size: 0.8rem;"></p>
+        </div>
+        <div>
+            <div style="font-size: 0.8rem; font-weight: 600;">18 months</div>
+            <p id="fig1d-summary-18" class="summary-row"></p>
+            <div id="fig1d-plot-18" style="height: 360px;"></div>
+            <p id="fig1d-missing-18" style="color: var(--text-muted); font-size: 0.8rem;"></p>
+        </div>
+    </div>
+</section>
+
+<section class="card" style="margin-top: var(--space-lg); padding: var(--space-lg);" aria-label="Khambati Figure 2 analog">
+    <div class="fig-title-row" style="align-items: center;">
+        <h2>Fig 2 analog — %Δ PLV, thalamic cohort</h2>
+        <label for="fig2-horizon" style="font-size: 0.85rem; font-weight: 600; margin-left: auto;">
+            Responder status:
+            <select id="fig2-horizon" style="font-size: 0.85rem;">
+                <option value="6">6 months</option>
+                <option value="12" selected>12 months</option>
+                <option value="18">18 months</option>
+            </select>
+        </label>
+        <label for="fig2-baseline" style="font-size: 0.85rem; font-weight: 600;">
+            Baseline:
+            <select id="fig2-baseline" style="font-size: 0.85rem;">
+                <option value="first_90_recording_days" selected>90 days from first recording (default)</option>
+                <option value="implant_ladder">First month after implant</option>
+                <option value="implant_ladder_skip14">First month after implant, skip 2 weeks</option>
+            </select>
+        </label>
+        <label for="fig2-fill" style="font-size: 0.85rem; font-weight: 600;">
+            Fill gaps:
+            <select id="fig2-fill" style="font-size: 0.85rem;">
+                <option value="0" selected>Off</option>
+                <option value="ma">MA (90 d)</option>
+                <option value="line">Best fit</option>
+                <option value="locf">LOCF</option>
+            </select>
+        </label>
+        <label for="fig2-method" style="font-size: 0.85rem; font-weight: 600;">
+            Statistical method:
+            <select id="fig2-method" style="font-size: 0.85rem;">
+                <option value="weekly_welch">Weekly Welch — uncorrected</option>
+                <option value="weekly_rank_sum" selected>Weekly rank-sum — uncorrected</option>
+                <option value="permutation_rank_sum">Weekly permutation: rank-sum — uncorrected</option>
+                <option value="permutation_welch">Weekly permutation: Welch — uncorrected</option>
+                <option value="cluster_rank_sum">Cluster permutation: rank-sum — corrected within panel</option>
+                <option value="cluster_welch">Cluster permutation: Welch — corrected within panel</option>
+            </select>
+        </label>
+        <button type="button" id="fig2-help-open" class="help-btn" aria-label="What this figure is" aria-haspopup="dialog" aria-controls="fig2-help-modal">?</button>
+    </div>
+    <p style="color: var(--text-secondary); font-size: 0.95rem; line-height: 1.5; margin: 0 0 var(--space-sm) 0;">
+        Weekly percent change in coupling after implant, Responders vs Non Responders.
+    </p>
+    <p id="fig2-status" class="summary-row" hidden></p>
+    <p id="fig2-method-warning" style="color: #b91c1c; font-size: 0.85rem; font-weight: 600; margin: 0 0 var(--space-sm) 0;" hidden>Uncorrected weekly tests — exploratory; not corrected for multiple weeks.</p>
+    <div id="fig2-grid" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem;"></div>
+    <details id="fig2-details" style="margin-top: var(--space-sm);">
+        <summary style="cursor: pointer; color: var(--text-secondary); font-size: 0.9rem;">Details</summary>
+        <p id="fig2-summary" class="summary-row"></p>
+        <p id="fig2-skipped" style="color: var(--text-muted); font-size: 0.9rem;"></p>
+    </details>
+</section>
+
+<section class="card" style="margin-top: var(--space-lg); padding: var(--space-lg);" aria-label="Khambati Figure 3 analog">
+    <div class="fig-title-row" style="align-items: center;">
+        <h2>Fig 3 analog — prediction horizon (pooled All)</h2>
+        <label for="fig3-horizon" style="font-size: 0.85rem; font-weight: 600; margin-left: auto;">
+            Clinical outcome:
+            <select id="fig3-horizon" style="font-size: 0.85rem;">
+                <option value="6">6 months (secondary)</option>
+                <option value="12" selected>12 months (primary)</option>
+                <option value="18">18 months (secondary)</option>
+            </select>
+        </label>
+        <button type="button" id="fig3-help-open" class="help-btn" aria-label="What this figure is" aria-haspopup="dialog" aria-controls="fig3-help-modal">?</button>
+    </div>
+    <p id="fig3-summary" class="summary-row"></p>
+    <p id="fig3-notes" style="color: var(--text-muted); font-size: 0.9rem;"></p>
+    <div id="fig3-row" style="display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 0.75rem;">
+        <div>
+            <div style="font-size: 0.8rem; font-weight: 600;">A. Seizure reduction (%, clipped to 0–100)</div>
+            <div id="fig3-scatter" style="height: 320px;"></div>
+        </div>
+        <div>
+            <div style="font-size: 0.8rem; font-weight: 600;">B. Connectivity model predictors</div>
+            <div style="display: flex; align-items: stretch; gap: 4px;">
+                <div style="writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.8rem; color: var(--text-secondary); text-align: center; flex: 0 0 auto;">Effect on seizure reduction (z-score)</div>
+                <div id="fig3-coefs" style="height: 340px; flex: 1; min-width: 0;"></div>
+            </div>
+        </div>
+        <div>
+            <div style="font-size: 0.8rem; font-weight: 600;">C. In-sample association over recording windows</div>
+            <div id="fig3-r2" style="height: 340px;"></div>
+            <div style="font-size: 0.8rem; color: var(--text-secondary); text-align: center;">Months after implant</div>
+        </div>
+    </div>
+</section>
+
+<section class="card" style="margin-top: var(--space-lg); padding: var(--space-lg);" aria-label="Khambati Figure 4 analog">
+    <div class="fig-title-row">
+        <h2>Fig 4 analog — cumulative stimulation (e004 cells 7, 11, 13)</h2>
+        <button type="button" id="fig4-help-open" class="help-btn" aria-label="What this figure is" aria-haspopup="dialog" aria-controls="fig4-help-modal">?</button>
+    </div>
+    <p id="fig4-summary" class="summary-row"></p>
+    <p id="fig4-notes" style="color: var(--text-muted); font-size: 0.9rem;"></p>
+    <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
+        <label for="fig4-patient" style="font-size: 0.85rem; font-weight: 600;">Example patient (panel B)</label>
+        <select id="fig4-patient" style="font-size: 0.85rem;"></select>
+    </div>
+    <div style="font-size: 0.8rem; font-weight: 600;">B. Daily therapy + 180 d WCE (twin axis), factor trajectories</div>
+    <div id="fig4-dose" style="height: 260px;"></div>
+    <div id="fig4-factors" style="height: 260px;"></div>
+    <div id="fig4-row" style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 0.75rem; margin-top: 0.75rem;">
+        <div>
+            <div style="font-size: 0.8rem; font-weight: 600;">C. Poisson R² vs exposure window (SR vs PR vs chance)</div>
+            <div id="fig4-r2" style="height: 340px;"></div>
+            <div style="font-size: 0.8rem; color: var(--text-secondary); text-align: center;">Cumulative therapy exposure (days, log scale)</div>
+        </div>
+        <div>
+            <div style="font-size: 0.8rem; font-weight: 600;">D. Stim-effect betas |z| vs permutations (magma)</div>
+            <div id="fig4-heatmap" style="height: 340px;"></div>
+        </div>
+    </div>
+</section>
+
+<div
+    id="fig2-help-modal"
+    class="fig2-modal-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="fig2-help-title"
+    aria-hidden="true"
+>
+    <div class="fig2-modal-box">
+        <div class="fig2-modal-toolbar">
+            <h2 id="fig2-help-title">Fig 2 analog — what this is</h2>
+            <button type="button" id="fig2-help-close" class="fig2-modal-close" aria-label="Close">&times;</button>
+        </div>
+
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Fig 2 asks a simple question: <strong>after the RNS is implanted, does brain-wave coupling change differently in people who do well versus people who do not?</strong>
+        </p>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Each RNS has two leads in the brain. The device records short clips. From those clips we measure
+            <strong>PLV</strong>: how tightly two channels’ brain waves stay in sync. Higher PLV means those two spots are coupling more.
+        </p>
+
+        <h3>What you are looking at</h3>
+        <p style="margin: 0 0 0.5rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            There are eight small plots.
+        </p>
+        <ul>
+            <li><strong>Top row:</strong> coupling <strong>on the same lead</strong> (intra-lead).</li>
+            <li><strong>Bottom row:</strong> coupling <strong>between the two leads</strong> (inter-lead).</li>
+            <li><strong>Four columns:</strong> slow to fast rhythms — theta, alpha, beta, gamma.</li>
+        </ul>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            <strong>Blue</strong> is Responders. <strong>Green</strong> is Non Responders. The line is the group average.
+            The shaded band is how noisy that average is (SEM). A week is only drawn if at least two patients in that group have data that week.
+        </p>
+
+        <h3>How the y-axis is built</h3>
+        <p style="margin: 0 0 0.5rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            For each person we take a baseline window after implant as “normal for this patient.” By default that is their
+            first 90 calendar days of recordings; the Baseline dropdown offers two other windows, described below.
+            Every later week is percent change from that personal baseline.
+        </p>
+        <ul>
+            <li><strong>Up</strong> = more coupling than early on.</li>
+            <li><strong>Down</strong> = less coupling than early on.</li>
+            <li><strong>Zero</strong> = about the same as baseline.</li>
+        </ul>
+        <h3>The Baseline dropdown</h3>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            The default, 90 days from first recording, averages every recorded day in the 90 calendar days that start at the
+            patient’s first post-implant PLV day. It is the primary baseline. The two implant options are sensitivity checks,
+            because trying several baselines and keeping the best-looking one is not corrected by the within-panel cluster correction.
+            A patient who records densely right after implant can get a high default baseline, since every recorded day counts once.
+        </p>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            The implant options count days from implant, with each window including its first day and excluding its last. Each patient
+            takes the first step that fits. <strong>First month</strong> is days 0 to 29, used when those days hold at least 3 recorded
+            weeks (7-day bins). Otherwise <strong>first 3 months</strong>, days 0 to 89, under the same rule. Otherwise
+            <strong>best fit</strong>, the mean over days 0 to 29 of the patient’s straight line through all of their PLV. If that mean
+            falls outside the patient’s own 5th to 95th percentile of PLV in that band, the baseline is the mean of their first recorded month
+            instead. The step is chosen once per patient, but that last check is per band, so one patient can differ between bands; the
+            hover on a baseline bar names the step. The <strong>skip 2 weeks</strong> option moves every window 14 days later, because the
+            first weeks after implant can run high. Its first recorded month starts at the first recorded day on or after day 14.
+        </p>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Two cautions about best fit. It is partly circular: the line is built from the same data the baseline is then compared
+            against, so a flat trend puts the percent change near zero by construction, which can weaken a real group difference.
+            It is also an estimate, not a measurement: for a late starter it extends a line back over months with no data.
+        </p>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Displayed ranges are intra-lead ±100% and inter-lead ±50%. Values outside these ranges are hidden, not changed.
+        </p>
+
+        <h3>The dropdown (6 / 12 / 18 months)</h3>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            That does <strong>not</strong> cut the x-axis. The timeline still runs out to about two years.
+            The dropdown only decides <strong>who is blue and who is green</strong>, using that follow-up’s responder label.
+            So 6-month groups and 12-month groups can be different people.
+        </p>
+
+        <h3>The P</h3>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            The number in the corner is an <strong>FDA-style permutation <em>P</em></strong> for the whole curve.
+            It is not the red markers’ <em>P</em>, and the Statistical method dropdown does not change it.
+            We shuffle who is labeled Responder vs Non Responder 10,000 times
+            and ask how often the shuffled mean-curve difference is at least as large, in the same direction,
+            as the real one. That is the same permutation method as the Khambhati notebooks, applied to this analog’s weekly data.
+            It uses every plotted week, baseline weeks included.
+            It is not the paper PDF’s number: those plots used 90-day bins and Super vs Poor responders.
+            Bold means this permutation <em>P</em> &lt; 0.05.
+        </p>
+
+        <h3>The red vertical line and the dots</h3>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            The <strong>Statistical method</strong> dropdown picks the test behind the red line and the dots. Only that method runs.
+            Each dot is blue where the Responders line is higher that week and green where the Non Responders line is higher,
+            read from the plotted curves. A grey dot means the two lines are level or one is not plotted that week.
+            The fixed primary method is <strong>Cluster permutation: Welch</strong>, chosen before looking at results,
+            ideally with Fill gaps off. The other five are exploratory sensitivity checks.
+            Trying all six and reporting the one with the smallest <em>P</em> is not corrected inference.
+        </p>
+        <ul>
+            <li><strong>Weekly methods</strong> (the first four) test each week on its own. A dot is a week flagged at
+                uncorrected <em>P</em> &lt; 0.05, and the red line is the first flagged week. Nothing corrects for testing
+                about a hundred weeks, so some dots are expected by chance.</li>
+            <li><strong>Cluster methods</strong> join neighboring weeks where the groups differ in the same direction
+                (|<em>t</em>| or |<em>Z</em>| above 2) into clusters. Shuffling whole patients’ labels gives the null for the
+                largest cluster. That corrects across weeks and both directions within this one panel, not across the
+                eight panels, horizons, fill modes, methods, or baseline options. A dot is a member of a significant cluster, and the red
+                line is where the first significant cluster begins. Members are not individually significant weeks, and
+                the line is not when the difference started.</li>
+        </ul>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Every method sees the same values. A week is tested only when each group has at least 3 patients with a value
+            that week. Each patient’s own baseline window, set by the Baseline dropdown and kept per band, is never tested, and a week that overlaps
+            it is left out. A patient with no week after their baseline is left out of the test. The curves still draw a week
+            with 2 patients per group.
+        </p>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Rank-sum methods use average ranks with a tie correction, and a week where every value is tied gives no evidence.
+            If both groups are constant, Welch has no spread. The weekly Welch methods count equal constants as no evidence and
+            different constants as <em>P</em> = 0, while Cluster permutation: Welch skips that week, which breaks a cluster.
+            Cluster permutation: rank-sum still tests it. The weekly Welch and rank-sum <em>P</em> values come from formulas
+            that are rough with 3 to 6 patients per group. With 3 patients per group an exact permutation can never reach
+            <em>P</em> &lt; 0.05 (its smallest <em>P</em> is 0.10), yet the weekly rank-sum formula can flag the same week
+            at <em>P</em> = 0.0495. Methods can disagree on the same data because of calibration and small-sample steps.
+        </p>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            The red line and the dots are independent of the corner <em>P</em>. A panel can have them and a permutation
+            <em>P</em> above 0.05.
+        </p>
+
+        <h3>Fill gaps</h3>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Off uses recorded weeks only. MA (90 d) fills holes with the same 90-day symmetric exponential-kernel
+            average as Daily PLV over time, on that person’s own PLV. Nearby clips count more. It does not reach
+            years with no nearby clips. Best fit draws one straight line through that person’s PLV, including days
+            after the plot cutoff, and evaluates it on every week from 0 to 720. That can put a late starter on
+            the early axis. LOCF carries each person’s last recorded week forward to day 714 and never fills
+            before their first clip, so a patient who stops recording stays flat at their last value.
+            Percent change still uses the real baseline. The group average includes those guesses.
+            The per-patient plot shows the filled weeks too. The corner <em>P</em> uses those same filled weeks.
+            The line and dots use them too, except each patient’s own baseline weeks, so a marker from filled weeks
+            is an exploratory result about estimates, not recordings. Saved PLV files are not changed.
+        </p>
+
+        <h3>How this differs from the Khambhati paper</h3>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            The paper split patients into neocortex vs mesial temporal and compared connections inside vs between seizure foci.
+            This cohort is thalamic, and we do not have those focus labels. Intra/inter here means
+            <strong>same lead vs other lead</strong>, which is a stand-in, not the same anatomy.
+        </p>
+
+        <h3>How to read it in one sentence</h3>
+        <p style="margin: 0; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            If blue and green peel apart and stay apart, coupling is changing with clinical group.
+            If they overlap and the bands are wide, there is not a clear group difference in this analog.
+        </p>
+    </div>
+</div>
+
+<div
+    id="fig2-patients-modal"
+    class="fig2-modal-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="fig2-patients-title"
+    aria-hidden="true"
+>
+    <div class="fig2-modal-box fig2-patients-box">
+        <div class="fig2-modal-toolbar">
+            <h2 id="fig2-patients-title">Patients</h2>
+            <button type="button" id="fig2-patients-close" class="fig2-modal-close" aria-label="Close">&times;</button>
+        </div>
+        <p id="fig2-patients-note" style="margin: 0 0 0.5rem; color: var(--text-secondary); font-size: 0.85rem;">
+            Each line is one patient. The legend names the group. Hover says whether a week is recorded or filled.
+            The wide translucent bar on the 0% line marks the window that patient's baseline was averaged over, which the Baseline dropdown sets; hover it for the baseline PLV, the step it came from and the number of recorded days.
+        </p>
+        <p id="fig2-patients-beyond" style="margin: 0 0 0.5rem; color: var(--text-secondary); font-size: 0.85rem;" hidden></p>
+        <div id="fig2-patients-plot"></div>
+    </div>
+</div>
+
+<div
+    id="fig2-rawplv-modal"
+    class="fig2-modal-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="fig2-rawplv-title"
+    aria-hidden="true"
+>
+    <div class="fig2-modal-box fig2-patients-box">
+        <div class="fig2-modal-toolbar">
+            <h2 id="fig2-rawplv-title">Raw PLV</h2>
+            <select id="fig2-rawplv-view" aria-label="Raw PLV view" style="font-size: 0.85rem;">
+                <option value="groups">Groups</option>
+                <option value="patients">Patients</option>
+            </select>
+            <button type="button" id="fig2-rawplv-close" class="fig2-modal-close" aria-label="Close">&times;</button>
+        </div>
+        <p id="fig2-rawplv-note" style="margin: 0 0 0.5rem; color: var(--text-secondary); font-size: 0.85rem;">
+            Weekly mean PLV per group in raw units (not % change). Each patient counts once per week; a week needs at least two patients.
+            Filled weeks are included when Fill gaps is on. A week's average can move because different patients have data that week, not only because coupling changed.
+        </p>
+        <p id="fig2-rawplv-note-patients" style="margin: 0 0 0.5rem; color: var(--text-secondary); font-size: 0.85rem;" hidden>
+            Each line is one patient's weekly mean PLV in raw units; dashed lines are filled in full. The wide translucent bar and the dotted level line sit at that patient's baseline PLV,
+            the mean over the window the bar spans (for a best-fit baseline, the fitted line's mean there). Lines can start before the bar when Fill gaps is on.
+            The legend shows each patient's linear-fit slope in raw PLV per year (green rising, red falling), fit on every recorded day including past day 720;
+            with Best fit it is the slope of the dashed line.
+        </p>
+        <p id="fig2-rawplv-beyond" style="margin: 0 0 0.5rem; color: var(--text-secondary); font-size: 0.85rem;" hidden></p>
+        <div id="fig2-rawplv-plot"></div>
+    </div>
+</div>
+
+<div
+    id="fig2-expand-modal"
+    class="fig2-modal-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="fig2-expand-title"
+    aria-hidden="true"
+>
+    <div class="fig2-modal-box fig2-patients-box">
+        <div class="fig2-modal-toolbar">
+            <h2 id="fig2-expand-title">% Change</h2>
+            <button type="button" id="fig2-expand-close" class="fig2-modal-close" aria-label="Close">&times;</button>
+        </div>
+        <p id="fig2-expand-method" class="summary-row"></p>
+        <div id="fig2-expand-plot"></div>
+    </div>
+</div>
+
+<div
+    id="fig3-help-modal"
+    class="fig2-modal-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="fig3-help-title"
+    aria-hidden="true"
+>
+    <div class="fig2-modal-box">
+        <div class="fig2-modal-toolbar">
+            <h2 id="fig3-help-title">Fig 3 analog — what this is</h2>
+            <button type="button" id="fig3-help-close" class="fig2-modal-close" aria-label="Close">&times;</button>
+        </div>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Fig 3 asks a simple question: <strong>does how a person’s brain coupling is changing after implant line up with how much their seizures dropped?</strong>
+        </p>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Fig 2 compared group curves. Fig 3 asks whether each person’s <strong>trend</strong> matches their clinical outcome.
+            Everyone is in one pool. The paper split neocortex vs mesial temporal; we do not.
+        </p>
+
+        <h3>The dropdown (6 / 12 / 18 months)</h3>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            That picks which follow-up’s seizure-change number we try to match, using recordings from month 3 through that same month.
+            Twelve months is the main one. It does not change who is plotted by anatomy.
+        </p>
+
+        <h3>Plot A</h3>
+        <p style="margin: 0 0 0.5rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Each dot is one person.
+        </p>
+        <ul>
+            <li><strong>Right</strong> = more seizure reduction at that follow-up. Worsening is clipped to 0%, so how much worse is not shown.</li>
+            <li><strong>Up</strong> = what the connectivity model guessed from same-lead coupling slopes (theta, alpha, beta, gamma).</li>
+        </ul>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            The dashed line is a perfect match. Dots off the line are people the model missed.
+            R² is how well it fits <em>these</em> people, not a claim we can predict a new patient.
+            If the planned month could not be fit, A/B use a peak window and say so.
+        </p>
+
+        <h3>Plot B</h3>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Four stems: theta, alpha, beta, gamma. Height is how strongly that band’s coupling slope is tied to seizure reduction
+            in the <strong>same</strong> model as A. Up = more reduction; down = less reduction.
+            Red means noticeable here (<em>P</em> &lt; 0.05); black means not. This is not a time series. Line-length is left out of B on purpose.
+        </p>
+
+        <h3>Plot C</h3>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Left–right is months of recording used. Up–down is how well the model matches outcome (R²).
+            <strong>Red</strong> is connectivity (coupling slopes). <strong>Blue</strong> is line-length only (how wiggly the signal is).
+            The <strong>gray band</strong> is chance for the connectivity model.
+            If red sits above blue and above the gray band, coupling trends explain outcome better than line-length and better than a random shuffle.
+        </p>
+
+        <h3>How this differs from the Khambhati paper</h3>
+        <p style="margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            The paper had two rows: neocortex and mesial temporal. This analog is one pooled row with A–C layout.
+            Predictors are same-lead coupling slopes plus a line-length comparison, not seizure-focus connection types.
+        </p>
+
+        <h3>How to read it in one sentence</h3>
+        <p style="margin: 0; color: var(--text-secondary); font-size: 0.92rem; line-height: 1.5;">
+            Dots near the diagonal and a red C-curve above the gray band mean coupling change tracks seizure reduction in this cohort.
+            Scatter off the line and red inside the gray band mean it does not.
+        </p>
+    </div>
+</div>
+
+<div
+    id="fig4-help-modal"
+    class="fig2-modal-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="fig4-help-title"
+    aria-hidden="true"
+>
+    <div class="fig2-modal-box">
+        <div class="fig2-modal-toolbar">
+            <h2 id="fig4-help-title">Fig 4 analog — what this is</h2>
+            <button type="button" id="fig4-help-close" class="fig2-modal-close" aria-label="Close">&times;</button>
+        </div>
+        <h3>Reference cells (not the PDF composite)</h3>
+        <ul>
+            <li>B ports e004 cell 7 (<code>Cumulative_Effect-NP5_180days.svg</code>): daily dose (black) + <strong>unnormalized</strong> 180 d WCE (purple twin axis), Fac_0–2 and LL CoVR after 360 d rolling mean + min-max, x 0–1000 d.</li>
+            <li>C ports e004 cell 11 (<code>Cumulative_Therapy_Model_Fit-rank_3-despiked_False.svg</code>): per-patient max R² (chance = best of 100 predictor permutations), R² clipped to [0, 1], mean±SEM bands, ylim 0–0.5, x = log10(days+1) labeled with actual windows.</li>
+            <li>D ports e004 cell 13 (<code>Cumulative_Therapy_Beta_Coefs-rank_3-despiked_False.svg</code>): median |z| vs permutations, factor rows re-ranked by |z| per patient, magma 0–4.</li>
+        </ul>
+        <h3>What we plot instead</h3>
+        <ul>
+            <li>Artifacts: Step 7 <code>Daily_NTF_Clinical.&lt;id&gt;.pkl</code> (B) and stacked <code>Poisson_Therapy_GLM.&lt;id&gt;.pkl</code> (C/D). No refit; no cohort pickle.</li>
+            <li>Local <strong>PR</strong> stands in for notebook <strong>NR</strong>. IR and Unclassified are excluded from the SR/PR curves (chance uses all aligned patients).</li>
+            <li>Chance is a <strong>joint permutation of NTF+CoVR predictors</strong> (what Step 7 stored), not a shuffle of stimulation event times as the caption claims.</li>
+            <li>Bands are mean±SEM (Fig 2 style), not the seaborn <code>ci=68</code> bootstrap. Wilcoxon stars compare true vs chance per window.</li>
+            <li>Windows are pipeline <code>CUMUL_DAYS</code> (label <strong>360</strong>, not 365). FDA shuffles SR/PR row labels 1000× (seed 0); cohort here is SR=3/PR=8, so the test is low-power.</li>
+            <li>Panel 4A is deferred: e004 has no savefig for it (method schematic only).</li>
+        </ul>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', path='js/vendor/plotly.min.js') }}"></script>
+<script src="{{ url_for('static', path='js/components/paper_viz.js') }}?v=26"></script>
+{% endblock %}

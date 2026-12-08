@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% block title %}Pipeline - RNS ECoG{% endblock %}
+{% block active_pipeline %}active{% endblock %}
+
+{% block extra_css %}
+<style>
+.pipeline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-md);
+  margin: var(--space-md) 0;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+  box-shadow: var(--shadow-sm);
+}
+.pipeline-controls .form-group {
+  margin-bottom: 0;
+}
+.pipeline-meta {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  align-items: center;
+}
+.pipeline-meta code {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.pipeline-status-badge {
+  text-transform: capitalize;
+}
+.pipeline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+  margin-bottom: var(--space-md);
+}
+.pipeline-steps-wrap {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  overflow-x: auto;
+  margin-bottom: var(--space-md);
+}
+table.pipeline-steps {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+table.pipeline-steps th {
+  background-color: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  text-align: left;
+}
+table.pipeline-steps th,
+table.pipeline-steps td {
+  padding: 0.65rem var(--space-md);
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: middle;
+}
+table.pipeline-steps tbody tr:last-child td {
+  border-bottom: none;
+}
+table.pipeline-steps .step-id {
+  font-weight: 700;
+  white-space: nowrap;
+}
+table.pipeline-steps .step-needs {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.pipeline-log-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-md);
+}
+.pipeline-log-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-sm);
+}
+.pipeline-log {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  height: 28rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  margin: 0;
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.btn-sm {
+  padding: 0.25rem 0.7rem;
+  font-size: 0.8rem;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card-header" style="border: none; padding-bottom: 0;">
+    <div>
+        <h1>Pipeline</h1>
+        <p style="margin-bottom: 0;">Run numbered steps for one patient. Step 8 is a separate cohort fit.</p>
+    </div>
+</div>
+
+<div class="pipeline-controls">
+    <form method="get" action="/pipeline" id="pipeline-filter-form" style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md);">
+    <div class="form-group" style="min-width: 140px;">
+        <label for="pipeline-patient" class="form-label">Patient</label>
+        <select id="pipeline-patient" name="patient_id">
+            <option value="">Select patient...</option>
+            {% for p in patients %}
+            <option value="{{ p }}" {% if p == selected_patient_id %}selected{% endif %}>{{ p }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="form-group" style="min-width: 10rem;">
+        <label for="localization-filter" class="form-label">Localization</label>
+        <select id="localization-filter" name="localization" onchange="this.form.submit();">
+            <option value="all" {% if localization_filter == 'all' %}selected{% endif %}>All</option>
+            {% for loc in unique_localizations %}
+            <option value="{{ loc|lower }}" {% if localization_filter == loc|lower %}selected{% endif %}>{{ loc }}</option>
+            {% endfor %}
+            <option value="none" {% if localization_filter == 'none' %}selected{% endif %}>Unknown / Other</option>
+        </select>
+    </div>
+    </form>
+    <div class="form-group" style="padding-bottom: 0.35rem;">
+        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">
+            <input type="checkbox" id="pipeline-overwrite" /> Overwrite
+        </label>
+    </div>
+    <div class="form-group" style="padding-bottom: 0.35rem;">
+        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">
+            <input type="checkbox" id="pipeline-allow-non-thalamic" /> Allow non-Thalamic
+        </label>
+    </div>
+    <div class="pipeline-meta">
+        <span>Status: <span id="pipeline-status" class="badge badge-primary pipeline-status-badge">idle</span></span>
+        <span>Python: <code id="pipeline-python">{{ python_info.python }}</code></span>
+        {% if python_info.conda_env %}
+        <span>Env: <code id="pipeline-conda">{{ python_info.conda_env }}</code></span>
+        {% else %}
+        <span>Env: <code id="pipeline-conda">—</code></span>
+        {% endif %}
+    </div>
+</div>
+
+<div class="pipeline-actions">
+    <button type="button" id="pipeline-run-all" class="btn btn-primary">Run all steps (1–7)</button>
+    <button type="button" id="pipeline-run-step8" class="btn btn-secondary">Run Step 8 (cohort)</button>
+    <span id="pipeline-job-summary" class="pipeline-meta"></span>
+</div>
+<p class="pipeline-meta" style="margin-top: -0.5rem; margin-bottom: var(--space-md);">
+    Step 8 fits all Thalamic patients that already have Step 5c/3d files. Patients without those artifacts are skipped. Output is cohort-level prediction artifacts, not a per-patient pickle.
+</p>
+
+<div class="pipeline-steps-wrap">
+    <table class="pipeline-steps">
+        <thead>
+            <tr>
+                <th>Step</th>
+                <th>Name</th>
+                <th>Needs</th>
+                <th>Output</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for step in steps %}
+            <tr data-step-id="{{ step.id }}">
+                <td class="step-id">{{ step.id }}</td>
+                <td>{{ step.label }}</td>
+                <td class="step-needs">{{ step.needs }}</td>
+                <td class="step-output"><span class="badge badge-primary">—</span></td>
+                <td><button type="button" class="btn btn-secondary btn-sm pipeline-run-step" data-step-id="{{ step.id }}">Run</button></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="pipeline-log-card">
+    <div class="pipeline-log-header">
+        <h2 style="margin-bottom: 0; font-size: 1rem;">Log</h2>
+        <button type="button" id="pipeline-cancel" class="btn btn-danger btn-sm" disabled>Cancel</button>
+    </div>
+    <pre id="pipeline-log" class="pipeline-log">No job output yet.</pre>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script type="module" src="{{ url_for('static', path='js/components/pipeline_runner.js') }}"></script>
+{% endblock %}

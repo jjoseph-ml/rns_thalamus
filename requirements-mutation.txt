@@ -1,0 +1,2 @@
+# Dev-only: mutation testing via tools/mutation.py. Install in the same environment as requirements.txt.
+cosmic-ray==8.7.0

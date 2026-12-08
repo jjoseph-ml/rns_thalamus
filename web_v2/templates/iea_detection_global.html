@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+
+{% block title %}IEA Detection (Global) - RNS ECoG{% endblock %}
+
+{% block extra_css %}
+<style>
+.iea-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.iea-controls .form-group {
+  margin-bottom: 0;
+}
+
+.iea-results-table-wrap {
+  margin-top: var(--space-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  overflow-x: auto;
+}
+
+table.iea-results-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+table.iea-results-table th {
+  cursor: pointer;
+  user-select: none;
+  background-color: var(--bg-primary);
+  border-bottom: 2px solid var(--border-color);
+}
+
+table.iea-results-table th:hover {
+  background-color: var(--border-color);
+}
+
+table.iea-results-table td, table.iea-results-table th {
+  padding: 0.6rem var(--space-sm);
+  border-bottom: 1px solid var(--border-color);
+}
+
+table.iea-results-table tbody tr:hover {
+  background-color: #f1f5f9;
+}
+
+.iea-sort-indicator {
+  margin-left: var(--space-xs);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="breadcrumbs">
+    <a href="/iea-detection">IEA Detection</a>
+    <span>/</span>
+    <strong>Global Cohort</strong>
+</div>
+
+<div class="card-header" style="border: none; padding-bottom: 0;">
+    <div>
+        <h1>IEA Detection (Global Patient-level Baseline)</h1>
+        <p style="margin-bottom: 0;">Baseline = average LL over the whole patient (all sessions). z(t) = (LL(t) &minus; patient mean) / patient std.</p>
+    </div>
+</div>
+
+<!-- Controls -->
+<div class="iea-controls" style="margin-top: var(--space-md);">
+    <div class="form-group" style="min-width: 120px;">
+        <label for="iea-global-patient" class="form-label">Patient:</label>
+        <select id="iea-global-patient">
+            <option value="">Select patient...</option>
+            {% for p in patients %}
+            <option value="{{ p }}">{{ p }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="form-group" style="min-width: 120px;">
+        <label for="iea-global-window" class="form-label">LL Window:</label>
+        <select id="iea-global-window">
+            <option value="0.01">10 ms</option>
+            <option value="0.02">20 ms</option>
+            <option value="0.04" selected>40 ms</option>
+            <option value="0.05">50 ms</option>
+            <option value="0.1">100 ms</option>
+            <option value="0.25">0.25 s</option>
+            <option value="0.5">0.5 s</option>
+            <option value="1">1 s</option>
+        </select>
+    </div>
+
+    <div class="form-group" style="min-width: 120px;">
+        <label for="iea-global-trigger-type" class="form-label">Trigger Type:</label>
+        <select id="iea-global-trigger-type">
+            <option value="">All Triggers</option>
+        </select>
+    </div>
+
+    <div class="form-group" style="padding-bottom: 0.5rem;">
+        <label style="cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 0.85rem; font-weight: 600; color: var(--text-secondary);">
+            <input type="checkbox" id="iea-global-exclude-stim" checked /> Exclude Stims
+        </label>
+    </div>
+
+    <div class="form-group">
+        <button type="button" id="iea-global-detect-btn" class="btn btn-primary">Run Global Detection</button>
+    </div>
+</div>
+
+<!-- Runtime Status -->
+<div id="iea-global-status" class="alert alert-success" style="display: none;"></div>
+
+<!-- Results Area -->
+<div id="iea-global-results-wrap" style="display: none; margin-top: var(--space-md);">
+    <h3 id="iea-global-results-count" style="margin-bottom: var(--space-sm);">Processed Cohort Records</h3>
+    
+    <div class="iea-results-table-wrap">
+        <table class="iea-results-table" id="iea-global-results-table">
+            <thead>
+                <tr>
+                    <th class="iea-th-sortable" data-col="0">Session ID <span class="iea-sort-indicator"></span></th>
+                    <th class="iea-th-sortable" data-col="1">Trigger <span class="iea-sort-indicator"></span></th>
+                    <th class="iea-th-sortable" data-col="2">Duration <span class="iea-sort-indicator"></span></th>
+                    <th class="iea-th-sortable" data-col="3">Channel <span class="iea-sort-indicator"></span></th>
+                    <th class="iea-th-sortable" data-col="4">Base LL <span class="iea-sort-indicator"></span></th>
+                    <th class="iea-th-sortable" data-col="5">Std Dev <span class="iea-sort-indicator"></span></th>
+                    <th class="iea-th-sortable" data-col="6">Max LL <span class="iea-sort-indicator"></span></th>
+                    <th class="iea-th-sortable" data-col="7">Max Z <span class="iea-sort-indicator"></span></th>
+                    <th class="iea-th-sortable" data-col="8">Max Z Time <span class="iea-sort-indicator"></span></th>
+                    <th>Link</th>
+                </tr>
+            </thead>
+            <tbody id="iea-global-results-tbody">
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script type="module" src="{{ url_for('static', path='js/components/iea_detection_global.js') }}"></script>
+{% endblock %}
